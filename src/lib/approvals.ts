@@ -32,7 +32,7 @@ import {
 	ownerForUser,
 } from "./control-plane-intents";
 import { ControlPlaneRefusal, renderWithSafetyNet } from "./control-plane-registry";
-import { hmacSha256 } from "./crypto";
+import { base64url, hmacSha256, timingSafeEqual } from "./crypto";
 import { domainFromAddress } from "./email-headers";
 import { getSendingFeedbackStatus } from "./feedback-liveness";
 import { mailboxStub } from "./mailbox-stub";
@@ -110,19 +110,6 @@ export type FrozenSend = {
 	snapshot: Record<string, unknown>;
 	seenAddresses: string[];
 };
-
-function base64url(bytes: Uint8Array): string {
-	let binary = "";
-	for (const byte of bytes) binary += String.fromCharCode(byte);
-	return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-}
-
-function timingSafeEqual(a: string, b: string): boolean {
-	if (a.length !== b.length) return false;
-	let diff = 0;
-	for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-	return diff === 0;
-}
 
 function randomId(): string {
 	const bytes = new Uint8Array(32);

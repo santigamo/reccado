@@ -188,7 +188,8 @@ actual repo state, fix this section rather than trusting it blindly.
   (added server-side), so clients get a refresh token and renew their 1-hour access JWT without a
   new login; the owner revokes clients (and their refresh tokens) under `/settings/agent-access`
   "Connected agents". Agents attach files only to their own plain drafts
-  (`manage_draft_attachments`, re-checked in the DO as `requester: "mcp"`); the files are part of
+  (`manage_draft_attachments`, re-checked in the DO as `requester: "mcp"`; large files go through
+  `create_upload`, a single-use HMAC link `PUT /mcp/uploads/:token`, `src/mcp/draft-upload-route.ts`); the files are part of
   the frozen payload and the approval page lists each by name, type, size and hash. Control-plane
   kinds live in `src/lib/control-plane-kinds/*`. Better
   Auth/`@better-auth/mcp` is 1.7.20; migrations run through `0031` (`0021` Better Auth 1.7.20,

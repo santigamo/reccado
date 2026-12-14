@@ -227,6 +227,12 @@ export default {
 			aliased.pathname = "/.well-known/oauth-authorization-server/api/auth";
 			return api.fetch(new Request(aliased, request), env, ctx);
 		}
+		// Upload links for agent drafts (MCP create_upload): the HMAC token in the
+		// path is the credential; see src/mcp/draft-upload-route.ts.
+		if (url.pathname.startsWith("/mcp/uploads/")) {
+			const { handleDraftUpload } = await import("./mcp/draft-upload-route");
+			return handleDraftUpload(request, env);
+		}
 		if (
 			url.pathname.startsWith("/api/") ||
 			url.pathname === "/mcp" ||

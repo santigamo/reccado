@@ -1,3 +1,4 @@
+import { readBodyCapped } from "../lib/read-capped";
 import { sha256Hex } from "../lib/template-hash";
 
 /**
@@ -71,26 +72,8 @@ async function readCapped(response: Response): Promise<Uint8Array<ArrayBuffer>> 
 		await response.body?.cancel().catch(() => undefined);
 		throw new SourceRefusal("source_too_large", `max ${MAX_SOURCE_BYTES} bytes`);
 	}
-	if (!response.body) return new Uint8Array();
-	const reader = response.body.getReader();
-	const chunks: Uint8Array[] = [];
-	let total = 0;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		total += value.byteLength;
-		if (total > MAX_SOURCE_BYTES) {
-			await reader.cancel().catch(() => undefined);
-			throw new SourceRefusal("source_too_large", `max ${MAX_SOURCE_BYTES} bytes`);
-		}
-		chunks.push(value);
-	}
-	const bytes = new Uint8Array(total);
-	let offset = 0;
-	for (const chunk of chunks) {
-		bytes.set(chunk, offset);
-		offset += chunk.byteLength;
-	}
+	const bytes = await readBodyCapped(response.body, MAX_SOURCE_BYTES);
+	if (!bytes) throw new SourceRefusal("source_too_large", `max ${MAX_SOURCE_BYTES} bytes`);
 	return bytes;
 }
 

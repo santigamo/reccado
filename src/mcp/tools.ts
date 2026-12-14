@@ -28,6 +28,7 @@ export const SAVE_DRAFT_DESCRIPTION = [
 
 export const DRAFT_ATTACHMENTS_DESCRIPTION = [
 	"Add files to, or remove them from, an email draft you created with save_draft. One change per call; the result lists the draft's files.",
+	"To attach a file you have on disk or in a sandbox, use create_upload: it returns a single-use upload URL (valid 10 minutes); PUT the file's bytes to it, e.g. `curl -sS --fail-with-body -T contract.pdf '<url>'`. The PUT answers with the attached file, including its sha256 to compare with your local copy. Never paste a file as base64 when you can run a command: add_file (base64 inside the call) is for small content you generate yourself and have no way to upload.",
 	"Files go out only with the draft, and only once the owner approves it through `send`: the approval page lists every file by name, type and size, and the approval is bound to exactly these files. Attaching or removing a file after asking to send is not possible (draft_not_editable): cancel_draft and save a new draft instead.",
 	"add_from_message attaches files of a message in this mailbox without downloading them (a forward); files of sensitive mail need the mail:read:sensitive scope, as reading them would. Limits: at most 20 files and 17 MiB in total per draft.",
 ].join(" ");
@@ -659,16 +660,21 @@ export function registerTools(
 				mailboxId: z.string().min(1),
 				draftId: z.string().min(1).describe("A draft you created with save_draft"),
 				action: z
-					.enum(["add_file", "add_from_message", "remove"])
+					.enum(["create_upload", "add_file", "add_from_message", "remove"])
 					.describe(
-						"add_file: upload a new file (filename + contentBase64). add_from_message: attach files of a message in this mailbox (messageId, optional attachmentIds; omitted = all its files). remove: take one file off (attachmentId).",
+						"create_upload: get a single-use URL to PUT a file to (filename, optional contentType); the file is attached when the PUT succeeds. add_file: upload a small file inline (filename + contentBase64). add_from_message: attach files of a message in this mailbox (messageId, optional attachmentIds; omitted = all its files). remove: take one file off (attachmentId).",
 					),
-				filename: z.string().min(1).max(255).optional().describe("add_file: the file name"),
+				filename: z
+					.string()
+					.min(1)
+					.max(255)
+					.optional()
+					.describe("create_upload, add_file: the file name"),
 				contentType: z
 					.string()
 					.max(255)
 					.optional()
-					.describe("add_file: MIME type, e.g. application/pdf"),
+					.describe("create_upload, add_file: MIME type, e.g. application/pdf"),
 				contentBase64: z
 					.string()
 					.min(1)
@@ -695,6 +701,15 @@ export function registerTools(
 				added: z.array(draftAttachmentSchema),
 				skipped: z.array(z.object({ id: z.string(), filename: z.string(), reason: z.string() })),
 				attachments: z.array(draftAttachmentSchema),
+				upload: z
+					.object({
+						url: z.string(),
+						method: z.literal("PUT"),
+						expires_at: z.string(),
+						max_bytes: z.number(),
+						example: z.string(),
+					})
+					.optional(),
 			}),
 			annotations: {
 				readOnlyHint: false,
@@ -705,6 +720,15 @@ export function registerTools(
 		},
 		async (params) =>
 			runTool("manage_draft_attachments", "mail:draft", params.mailboxId, async () => {
+				if (params.action === "create_upload") {
+					if (!params.filename) throw new Error("validation_error");
+					return facade.createDraftUpload(
+						params.mailboxId,
+						params.draftId,
+						{ filename: params.filename, contentType: params.contentType },
+						origin,
+					);
+				}
 				if (params.action === "add_file") {
 					if (!params.filename || !params.contentBase64) throw new Error("validation_error");
 					const bytes = decodeBase64(params.contentBase64);

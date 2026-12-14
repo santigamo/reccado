@@ -11,6 +11,20 @@ package.
 
 ### Added
 
+- **Upload links for agent draft files (2026-12-14).** Attaching a 280 KB PDF meant the model
+  writing ~373,000 base64 characters into one call: slow, costly, and one wrong character
+  corrupts the file, so agents gave up. `manage_draft_attachments` gains `create_upload`
+  (`filename`, optional `contentType`): it returns a single-use URL valid 10 minutes, and the
+  agent PUTs the raw bytes to it (`curl -T file '<url>'`), so the file never passes through the
+  model. The PUT answers with the attached file (incl. `sha256`). The link is an HMAC token
+  (`mcp-draft-upload.v1`, auth secret) naming the mailbox, draft and a grant the mailbox DO keeps
+  in `mailbox_meta` (no schema change); a forged or expired link is refused before any D1 read or
+  DO wake-up, the DO takes the grant before reading a byte (single use), and the upload goes
+  through the same `storeDraftUpload` as `add_file`, re-checked as `requester: "mcp"`. Pending
+  links per draft are capped at its free file slots. New route `PUT /mcp/uploads/:token`, outside
+  `/api` and the OAuth handler. `add_file` keeps its limits; its description now points to
+  `create_upload`.
+
 - **Template sync over MCP (2026-11-27).** Loading 31 templates took minutes: one
   `manage_template` call per template, the model re-emitting every body, then a >200 KB
   `list_config` to check. `manage_template` gains `sync` (kind `template_sync`, `templates:write`,

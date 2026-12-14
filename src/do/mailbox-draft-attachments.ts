@@ -296,6 +296,96 @@ export function addUploadedAttachment(
 	return { attachment: toDto(row) };
 }
 
+/**
+ * Upload links (MCP `create_upload`): one grant per link, in mailbox_meta under
+ * `draft_upload:<draftId>:<grantId>`, holding the file's name and type. The link
+ * itself is an HMAC token the Worker checks (lib/draft-upload-token.ts); the
+ * grant is what makes it single use: the upload takes (deletes) it before reading
+ * a byte, so a second PUT with the same link finds nothing. No new table, so no
+ * schema version: the rows are short-lived and pruned on every new grant.
+ */
+const UPLOAD_GRANT_PREFIX = "draft_upload:";
+
+type UploadGrant = { filename: string; contentType: string | null; expiresAt: number };
+
+function grantKey(draftId: string, grantId: string): string {
+	return `${UPLOAD_GRANT_PREFIX}${draftId}:${grantId}`;
+}
+
+export function createUploadGrant(
+	sql: SqlStorage,
+	draftId: string,
+	input: { grantId: string; filename: string; contentType?: string | null; expiresAt: number },
+	now = Date.now(),
+): { ok: true } | AttachmentEditError | { error: "too_many_upload_links" } {
+	const blocked = editable(sql, draftId, "mcp");
+	if (blocked) return blocked;
+	// Prune every expired grant of the mailbox (the value's expiresAt is the truth;
+	// updated_at is when it was issued, and no grant outlives a day).
+	for (const row of sql
+		.exec<{ key: string; value: string }>(
+			"SELECT key, value FROM mailbox_meta WHERE substr(key, 1, ?) = ?",
+			UPLOAD_GRANT_PREFIX.length,
+			UPLOAD_GRANT_PREFIX,
+		)
+		.toArray()) {
+		const grant = parseGrant(row.value);
+		if (!grant || grant.expiresAt <= now)
+			sql.exec("DELETE FROM mailbox_meta WHERE key = ?", row.key);
+	}
+	const prefix = grantKey(draftId, "");
+	const pending = Number(
+		sql
+			.exec<{ n: number }>(
+				"SELECT COUNT(*) AS n FROM mailbox_meta WHERE substr(key, 1, ?) = ?",
+				prefix.length,
+				prefix,
+			)
+			.one().n,
+	);
+	if (budget(sql, draftId).count + pending >= MAX_ATTACHMENT_COUNT)
+		return { error: "too_many_upload_links" };
+	const grant: UploadGrant = {
+		filename: input.filename,
+		contentType: input.contentType ?? null,
+		expiresAt: input.expiresAt,
+	};
+	sql.exec(
+		"INSERT INTO mailbox_meta (key, value, updated_at) VALUES (?, ?, ?)",
+		grantKey(draftId, input.grantId),
+		JSON.stringify(grant),
+		new Date(now).toISOString(),
+	);
+	return { ok: true };
+}
+
+/** Takes the grant (single use): its file name and type, or null if unknown, used or expired. */
+export function takeUploadGrant(
+	sql: SqlStorage,
+	draftId: string,
+	grantId: string,
+	now = Date.now(),
+): { filename: string; contentType: string | null } | null {
+	const key = grantKey(draftId, grantId);
+	const row = sql
+		.exec<{ value: string }>("SELECT value FROM mailbox_meta WHERE key = ?", key)
+		.toArray()[0];
+	if (!row) return null;
+	sql.exec("DELETE FROM mailbox_meta WHERE key = ?", key);
+	const grant = parseGrant(row.value);
+	if (!grant || grant.expiresAt <= now) return null;
+	return { filename: grant.filename, contentType: grant.contentType };
+}
+
+function parseGrant(value: string): UploadGrant | null {
+	try {
+		const grant = JSON.parse(value) as UploadGrant;
+		return typeof grant.filename === "string" && typeof grant.expiresAt === "number" ? grant : null;
+	} catch {
+		return null;
+	}
+}
+
 function insertRow(sql: SqlStorage, row: Row): void {
 	sql.exec(
 		`INSERT INTO draft_attachments
