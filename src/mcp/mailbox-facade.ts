@@ -1,7 +1,10 @@
 import { getMailboxForOwner, listMailboxesByOwner } from "../db/d1";
 import type { DraftAttachmentDto } from "../do/mailbox-draft-attachments";
 import { isInstanceAuthSender } from "../lib/auth-mail";
+import { MAX_TOTAL_ATTACHMENT_BYTES } from "../lib/attachment-limits";
+import { approvalProofSecret } from "../lib/approvals";
 import { storeDraftUpload } from "../lib/draft-attachment-upload";
+import { DRAFT_UPLOAD_TTL_MS, signDraftUploadToken } from "../lib/draft-upload-token";
 import { sanitizeOwnerHtml } from "../lib/html-sanitize";
 import { mailboxStub } from "../lib/mailbox-stub";
 import { renderMarkdown } from "../lib/markdown";
@@ -88,9 +91,19 @@ export type McpDraftAttachmentsResult = {
 	added: McpDraftAttachment[];
 	skipped: Array<{ id: string; filename: string; reason: string }>;
 	attachments: McpDraftAttachment[];
+	/** create_upload only: where to PUT the file. */
+	upload?: McpDraftUpload;
 };
 
-function toMcpDraftAttachment(row: DraftAttachmentDto): McpDraftAttachment {
+export type McpDraftUpload = {
+	url: string;
+	method: "PUT";
+	expires_at: string;
+	max_bytes: number;
+	example: string;
+};
+
+export function toMcpDraftAttachment(row: DraftAttachmentDto): McpDraftAttachment {
 	return {
 		attachment_id: row.id,
 		filename: row.filename,
@@ -109,6 +122,8 @@ export const DRAFT_ATTACHMENT_ERRORS: ReadonlySet<string> = new Set([
 	"too_many_attachments",
 	"attachment_too_large",
 	"attachments_too_large",
+	"too_many_upload_links",
+	"upload_unavailable",
 ]);
 
 async function draftAttachmentError(response: Response): Promise<Error> {
@@ -591,6 +606,59 @@ export class McpMailboxFacade {
 			added: [toMcpDraftAttachment(attachment)],
 			skipped: [],
 			attachments: await this.draftAttachments(stub, draftId),
+		};
+	}
+
+	/**
+	 * An upload link for one file: the agent PUTs the bytes to it (curl -T), so the
+	 * file never passes through the model. The link is an HMAC token naming this
+	 * mailbox, draft and a single-use grant the mailbox DO keeps (10 minutes); the
+	 * PUT goes through the same storeDraftUpload as add_file, re-checked as
+	 * requester "mcp". See src/mcp/draft-upload-route.ts.
+	 */
+	async createDraftUpload(
+		mailboxId: string,
+		draftId: string,
+		file: { filename: string; contentType?: string },
+		origin: string,
+		now = Date.now(),
+	): Promise<McpDraftAttachmentsResult> {
+		const secret = approvalProofSecret(this.env);
+		if (!secret) throw new Error("upload_unavailable");
+		const stub = await this.resolveMailbox(mailboxId);
+		await this.assertAgentDraft(stub, draftId);
+		const grantId = crypto.randomUUID();
+		const exp = now + DRAFT_UPLOAD_TTL_MS;
+		const response = await stub.fetch(
+			`https://mailbox-do/drafts/${encodeURIComponent(draftId)}/attachments/upload-grants`,
+			{
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					grantId,
+					filename: file.filename,
+					contentType: file.contentType ?? null,
+					expiresAt: exp,
+				}),
+			},
+		);
+		if (!response.ok) throw await draftAttachmentError(response);
+		const token = await signDraftUploadToken(secret, { mailboxId, draftId, grantId, exp });
+		const url = new URL(`/mcp/uploads/${token}`, origin).toString();
+		const attachments = await this.draftAttachments(stub, draftId);
+		const used = attachments.reduce((total, a) => total + a.size, 0);
+		return {
+			draft_id: draftId,
+			added: [],
+			skipped: [],
+			attachments,
+			upload: {
+				url,
+				method: "PUT",
+				expires_at: new Date(exp).toISOString(),
+				max_bytes: Math.max(0, MAX_TOTAL_ATTACHMENT_BYTES - used),
+				example: `curl -sS --fail-with-body -T <path-to-file> '${url}'`,
+			},
 		};
 	}
 

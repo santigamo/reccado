@@ -40,6 +40,7 @@ import {
 	addMessageAttachments,
 	addUploadedAttachment,
 	createDraftAttachmentsTable,
+	createUploadGrant,
 	draftAttachmentCounts,
 	getDraftAttachmentRow,
 	listDraftAttachments,
@@ -48,6 +49,7 @@ import {
 	removeDraftAttachment,
 	scheduleDraftAttachmentPurge,
 	snapshotAttachments,
+	takeUploadGrant,
 	transferDraftAttachmentsToMessage,
 } from "./mailbox-draft-attachments";
 import { ingestInboundEmail, recordRealtimeEvent, searchMessages } from "./mailbox-ingest";
@@ -3255,6 +3257,27 @@ export class MailboxDurableObject extends DurableObject<Env> {
 			return Response.json(result, {
 				status: "error" in result ? statusOf(result.error) : 200,
 			});
+		}
+		// Upload links (MCP create_upload): POST issues a grant, DELETE takes it.
+		if (tail === "upload-grants" && request.method === "POST") {
+			const body = (await request.json()) as {
+				grantId: string;
+				filename: string;
+				contentType?: string | null;
+				expiresAt: number;
+			};
+			const result = createUploadGrant(sql, draftId, body);
+			if ("error" in result)
+				return Response.json(result, {
+					status: result.error === "too_many_upload_links" ? 413 : statusOf(result.error),
+				});
+			return Response.json(result, { status: 201 });
+		}
+		if (tail === "upload-grants" && request.method === "DELETE") {
+			const body = (await request.json()) as { grantId: string };
+			const grant = takeUploadGrant(sql, draftId, body.grantId);
+			if (!grant) return Response.json({ error: "upload_not_found" }, { status: 404 });
+			return Response.json({ grant });
 		}
 		if (tail && request.method === "GET") {
 			const row = getDraftAttachmentRow(sql, draftId, tail);

@@ -7,6 +7,8 @@ import { readAuditedResource } from "../../src/mcp/resources";
 import { registerTools } from "../../src/mcp/tools";
 import type { McpAuthContext } from "../../src/mcp/scopes";
 import { McpMailboxFacade } from "../../src/mcp/mailbox-facade";
+import { handleDraftUpload } from "../../src/mcp/draft-upload-route";
+import { createUploadGrant, takeUploadGrant } from "../../src/do/mailbox-draft-attachments";
 import migrationInitial from "../../migrations/d1/0001_initial.sql?raw";
 import migrationIndex from "../../migrations/d1/0002_message_index.sql?raw";
 import migrationOwner from "../../migrations/d1/0003_mailbox_owner.sql?raw";
@@ -808,6 +810,134 @@ describe("MCP P3 tools", () => {
 		expect(
 			Object.keys(serverFor(actor("reader-only@local", ["mail:read"]))._registeredTools),
 		).not.toContain("manage_draft_attachments");
+	});
+
+	it("attaches a file PUT to a single-use create_upload link, without base64", async () => {
+		const uploader = actor("upload-drafter@local", ["mail:read", "mail:draft"]);
+		const secretEnv = { ...testEnv, BETTER_AUTH_SECRET: "u".repeat(40) } as Env;
+		const id = await mailbox(uploader.email);
+		async function newDraft() {
+			const created = await callTool(
+				uploader,
+				"save_draft",
+				{
+					mailboxId: id,
+					to: ["person@example.com"],
+					subject: "Contract",
+					bodyText: "Attached.",
+					idempotencyKey: crypto.randomUUID(),
+				},
+				secretEnv,
+			);
+			return (created.structuredContent as { draft: { draft_id: string } }).draft.draft_id;
+		}
+		async function createUpload(draftId: string, extra: Record<string, unknown> = {}) {
+			const result = await callTool(
+				uploader,
+				"manage_draft_attachments",
+				{ mailboxId: id, draftId, action: "create_upload", filename: "contract.pdf", ...extra },
+				secretEnv,
+			);
+			expect(result.isError, textOf(result)).toBeFalsy();
+			return (result.structuredContent as { upload: { url: string; max_bytes: number } }).upload;
+		}
+		const put = (url: string, body: BodyInit, headers: Record<string, string> = {}) =>
+			handleDraftUpload(new Request(url, { method: "PUT", body, headers }), secretEnv);
+
+		const draftId = await newDraft();
+		const upload = await createUpload(draftId, { contentType: "application/pdf" });
+		expect(upload.url).toMatch(/^http:\/\/localhost\/mcp\/uploads\/[\w-]+\.[\w-]+$/);
+		expect(upload.max_bytes).toBe(17 * 1024 * 1024);
+
+		const pdf = new TextEncoder().encode("%PDF-1.7 not really a pdf");
+		const response = await put(upload.url, pdf, { "content-type": "application/octet-stream" });
+		expect(response.status).toBe(201);
+		expect(response.headers.get("cache-control")).toBe("no-store");
+		const { attachment } = (await response.json()) as {
+			attachment: { filename: string; content_type: string; size: number; sha256: string };
+		};
+		const digest = await crypto.subtle.digest("SHA-256", pdf);
+		expect(attachment).toMatchObject({
+			filename: "contract.pdf",
+			content_type: "application/pdf",
+			size: pdf.byteLength,
+			sha256: [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join(""),
+		});
+
+		// Single use: the same link again, a tampered link and a GET all find nothing.
+		expect((await put(upload.url, pdf)).status).toBe(404);
+		expect((await put(`${upload.url}x`, pdf)).status).toBe(404);
+		const fresh = await createUpload(draftId);
+		expect((await handleDraftUpload(new Request(fresh.url), secretEnv)).status).toBe(405);
+		expect(fresh.max_bytes).toBe(17 * 1024 * 1024 - pdf.byteLength);
+
+		// A chunked body (no Content-Length) works too.
+		const chunked = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new TextEncoder().encode("a,b\n"));
+				controller.enqueue(new TextEncoder().encode("1,2\n"));
+				controller.close();
+			},
+		});
+		expect((await put(fresh.url, chunked)).status).toBe(201);
+
+		// The draft lists both files, exactly as the approval page would.
+		const listed = await callTool(
+			uploader,
+			"manage_draft_attachments",
+			{ mailboxId: id, draftId, action: "create_upload", filename: "x.txt" },
+			secretEnv,
+		);
+		expect((listed.structuredContent as { attachments: unknown[] }).attachments).toHaveLength(2);
+
+		// A draft that is no longer the agent's plain draft refuses the upload.
+		const cancelledDraft = await newDraft();
+		const late = await createUpload(cancelledDraft);
+		await callTool(uploader, "cancel_draft", { mailboxId: id, draftId: cancelledDraft }, secretEnv);
+		const refused = await put(late.url, pdf);
+		expect(refused.status).toBe(409);
+		expect(await refused.json()).toEqual({ error: "draft_not_editable" });
+
+		// Without an auth secret there are no links to issue or to accept.
+		const noSecret = { ...testEnv, BETTER_AUTH_SECRET: undefined, PHASE0_DEBUG_TOKEN: undefined };
+		const unavailable = await callTool(
+			uploader,
+			"manage_draft_attachments",
+			{ mailboxId: id, draftId, action: "create_upload", filename: "x.txt" },
+			noSecret as Env,
+		);
+		expect(textOf(unavailable)).toContain("upload_unavailable");
+		expect(
+			(await handleDraftUpload(new Request(late.url, { method: "PUT" }), noSecret as Env)).status,
+		).toBe(503);
+	});
+
+	it("caps pending upload links at the draft's free file slots", async () => {
+		const drafter = actor("upload-limit@local", ["mail:read", "mail:draft"]);
+		const id = await mailbox(drafter.email);
+		const created = await callTool(drafter, "save_draft", {
+			mailboxId: id,
+			to: ["person@example.com"],
+			subject: "Many files",
+			bodyText: "x",
+			idempotencyKey: crypto.randomUUID(),
+		});
+		const draftId = (created.structuredContent as { draft: { draft_id: string } }).draft.draft_id;
+		await runInDurableObject(testEnv.MAILBOX_DO.getByName(id), async (_instance, state) => {
+			const sql = state.storage.sql;
+			const grant = (grantId: string, expiresAt = Date.now() + 60_000) =>
+				createUploadGrant(sql, draftId, { grantId, filename: "f.txt", expiresAt });
+			for (let i = 0; i < 20; i++) expect(grant(`g${i}`)).toEqual({ ok: true });
+			expect(grant("g20")).toEqual({ error: "too_many_upload_links" });
+			// Taken once, then gone; an expired grant is never handed out.
+			expect(takeUploadGrant(sql, draftId, "g0")).toEqual({
+				filename: "f.txt",
+				contentType: null,
+			});
+			expect(takeUploadGrant(sql, draftId, "g0")).toBeNull();
+			expect(grant("old", Date.now() - 1)).toEqual({ ok: true });
+			expect(takeUploadGrant(sql, draftId, "old")).toBeNull();
+		});
 	});
 
 	it("saves Markdown as a sanitised HTML part plus a matching text part, and needs exactly one body", async () => {

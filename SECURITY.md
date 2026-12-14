@@ -277,8 +277,15 @@ exfiltrate data. Everything else applies directly, with a before-snapshot so `re
   `mail:read:sensitive` for raw access (fail closed). Agents can update or cancel only drafts
   that are still theirs (`origin='mcp'`): not the owner's, and not one the owner has taken over.
 - **Files on agent drafts.** `manage_draft_attachments` (scope `mail:draft`) uploads a file
-  (base64, same 17 MiB / 20-file limits as the web) or attaches files of a message in the mailbox
-  by reference, and removes them. The mailbox DO accepts it only as `requester: "mcp"` on a draft
+  (base64, or through a `create_upload` link; same 17 MiB / 20-file limits as the web) or
+  attaches files of a message in the mailbox by reference, and removes them. An upload link
+  (`PUT /mcp/uploads/:token`) is a bearer credential limited to one file on one draft: an HMAC
+  token (`mcp-draft-upload.v1` over the auth secret, so it never verifies as an approval proof)
+  naming the mailbox, draft and a grant, valid 10 minutes, checked before any D1 read or DO
+  wake-up; the DO deletes the grant before the body is read, so a link works once. Whoever holds
+  a leaked link can at most add one file to that agent draft, which the owner still sees on the
+  approval page before anything is sent. The token is in the URL path, so it may appear in
+  Cloudflare request logs; it is useless once used or expired. The mailbox DO accepts it only as `requester: "mcp"` on a draft
   that is still the agent's **and** still a plain `draft` (once it waits for approval its files are
   frozen, like its text); the web still cannot add files to an agent's draft without taking it
   over. Attaching a message's files needs the same read scope as downloading them
