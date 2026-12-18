@@ -11,6 +11,30 @@ package.
 
 ### Added
 
+- **MCP Events, durable approval tasks, message resources and progress (2026-12-18).**
+  `@modelcontextprotocol/server` extensions now ship on modern `/mcp` connections:
+  - **Events (`io.modelcontextprotocol/events`)**: check-based `mail.received` (metadata-only new
+    inbound mail for owned mailboxes, durable composite cursor), `approval.updated` (ownership-bound
+    intent state transitions) and `send.delivery` (provider delivered/deferred/bounced/rejected/
+    complained/failed events joined through `outbound_sends`), each gated by the token scopes and
+    owner/principal checks; served via `events/list`, `events/poll` and `events/stream` (SSE), no
+    in-memory buffers.
+  - **Delivery projection**: `migrations/d1/0033_delivery_events.sql` adds `delivery_events`, filled
+    idempotently by the Email Sending queue consumer (`event_id` unique) with the resolved mailbox,
+    normalized provider id, delivery status and recipient; feeds `send.delivery`.
+  - **Tasks (`io.modelcontextprotocol/tasks`)**: `migrations/d1/0032_mcp_tasks.sql` adds durable
+    `mcp_tasks`, driven by a D1 `TaskStore`. Non-secret approval-gated MCP tools return a durable
+    task when the client declares the tasks extension; `tasks/get` shows the form/URL approval
+    request and reconciles external decisions, `tasks/update` executes accept/deny/decline/cancel
+    with the sealed payload hash and owner principal, and `tasks/cancel` safely withdraws a pending
+    approval (never undoing an executed/sent action). Secret-revealing API-key kinds stay web-only.
+  - **Message resource & cache hints**: `reccado://mailboxes/{mailboxId}/messages/{messageId}`
+    returns the same redacted/audited message DTO as `read_message`; raw MIME, attachments, message
+    reads and `resources/templates/list` carry private cache hints.
+  - **Progress & instructions**: `manage_template sync` and `read_thread` emit
+    `notifications/progress` when the request carries a progress token; the server advertises
+    instructions describing the approval, events and task flows.
+
 - **Inline form-mode approvals and relaxed MCP approval limits (2026-12-18).** Approval-gated MCP
   tools (`send` and the control-plane kinds that require approval) now offer an inline
   `inputRequired.elicit` form to modern clients that declare `elicitation.form` (a bare

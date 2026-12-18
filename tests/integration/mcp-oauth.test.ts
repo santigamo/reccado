@@ -773,11 +773,33 @@ describe("the /mcp bearer-token perimeter", () => {
 					}>;
 					structuredContent?: unknown;
 					content?: unknown;
+					instructions?: string;
+					capabilities?: { extensions?: Record<string, unknown> };
+					resourceTemplates?: Array<{ uriTemplate?: string }>;
+					ttlMs?: number;
+					cacheScope?: string;
 				};
 			};
 		};
 		const discovery = await call("server/discover", {}, true);
 		expect(discovery.result).toBeTruthy();
+		expect(discovery.result.instructions).toContain("events/list");
+		expect(discovery.result.capabilities?.extensions).toMatchObject({
+			"io.modelcontextprotocol/events": {},
+			"io.modelcontextprotocol/tasks": {},
+		});
+		const templates = await call("resources/templates/list", {}, true);
+		expect(
+			(templates.result.resourceTemplates ?? []).map((template) => template.uriTemplate),
+		).toEqual(
+			expect.arrayContaining([
+				"reccado://mailboxes/{mailboxId}/messages/{messageId}",
+				"reccado://mailboxes/{mailboxId}/messages/{messageId}/raw",
+				"reccado://mailboxes/{mailboxId}/messages/{messageId}/attachments/{attachmentId}",
+			]),
+		);
+		expect(templates.result.ttlMs).toBe(60_000);
+		expect(templates.result.cacheScope).toBe("private");
 		await call("initialize", INITIALIZE.params, false);
 		for (const modern of [true, false]) {
 			const list = await call("tools/list", {}, modern);

@@ -9,6 +9,7 @@ import * as adminReads from "./admin-reads";
 import { registerAdminTools } from "./admin-tools";
 import { mcpToolError, mcpToolResultJson } from "./errors";
 import type { IntentFlow } from "./intent-flow";
+import { reportProgress } from "./progress";
 import { DRAFT_ATTACHMENT_ERRORS, McpMailboxFacade } from "./mailbox-facade";
 import { assertScope, type McpAuthContext, McpScopeError, scopeFilteredServer } from "./scopes";
 import { registerSendTool } from "./send-tool";
@@ -496,11 +497,13 @@ export function registerTools(
 			}),
 			annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
 		},
-		async (params) => {
+		async (params, ctx) => {
+			await reportProgress(ctx, 10, 100, "Leyendo el hilo…");
 			const result = await runTool("read_thread", "mail:read", params.mailboxId, async () => ({
 				messages: await facade.readThread(params.mailboxId, params.threadId),
 				warning: UNTRUSTED,
 			}));
+			await reportProgress(ctx, 100, 100, "Hilo cargado");
 			if ("structuredContent" in result && result.structuredContent) {
 				const messages = result.structuredContent.messages as Array<{
 					resource_links: Array<{ uri: string; name: string; mimeType: string }>;

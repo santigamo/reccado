@@ -1,4 +1,4 @@
-import { insertOpsEvent, upsertSuppressionProjection } from "../db/d1";
+import { insertDeliveryEvent, insertOpsEvent, upsertSuppressionProjection } from "../db/d1";
 import { mailboxStub } from "../lib/mailbox-stub";
 import { classifyEmailEvent, normalizeEmailSendingEvent, safeEventMetadata } from "./email-events";
 
@@ -298,6 +298,17 @@ export async function handleEmailEventsQueue(
 					created_at: now,
 					updated_at: now,
 					expires_at: suppressionExpiryFor(reason),
+				});
+			}
+			if (resolved.kind === "mailbox_send") {
+				await insertDeliveryEvent(env.INDEX_DB, {
+					eventId: event.event_id,
+					mailboxId: resolved.mailboxId,
+					providerMessageId: event.provider_message_id.trim().replace(/^<|>$/g, ""),
+					eventType: event.event_type,
+					deliveryStatus: classification.deliveryStatus,
+					recipient: event.to,
+					occurredAt: event.timestamp,
 				});
 			}
 

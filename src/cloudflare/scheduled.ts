@@ -1,4 +1,5 @@
 import {
+	deleteExpiredMcpTasks,
 	deleteExpiredTelegramActions,
 	insertOpsEvent,
 	listMailboxes,
@@ -90,6 +91,7 @@ export async function handleScheduled(controller: ScheduledController, env: Env)
 
 	// Expired Telegram confirm buttons: harmless but unbounded if never swept.
 	const expiredTelegramActions = await deleteExpiredTelegramActions(env.INDEX_DB);
+	const expiredMcpTasks = await deleteExpiredMcpTasks(env.INDEX_DB, controller.scheduledTime);
 
 	// Open DCR leaves never-consented client rows behind; drop those older than 24 h.
 	const sweptOAuthClients = await sweepStaleOAuthClients(
@@ -131,6 +133,7 @@ export async function handleScheduled(controller: ScheduledController, env: Env)
 			reconciledSendCount,
 			reconciledTransactional,
 			expiredTelegramActions,
+			expiredMcpTasks,
 			sweptOAuthClients,
 			telegramSweep,
 			telegramWebhook: webhook.status,
@@ -144,6 +147,7 @@ export async function handleScheduled(controller: ScheduledController, env: Env)
 		reconciledSendCount,
 		reconciledTransactional,
 		expiredTelegramActions,
+		expiredMcpTasks,
 		telegramSweep,
 		telegramWebhook: webhook.status,
 	});

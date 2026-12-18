@@ -572,11 +572,16 @@ secret), suppression removal, domain add/provision/disable, and aliases or forwa
 outside your domains create a frozen approval bound by hash. Clients that declare form elicitation
 show the approval inline and the owner approves there; clients without it get a pending result with
 a link to open `https://<your-host>/approve/<id>` signed in as the owner, review what the server
-renders, and approve or deny. Secret-revealing API-key kinds are always approved on that web page so
-the one-time secret is shown only to the owner there. Telegram just sends a notice with the link (no
-✅/❌ buttons). The agent can never approve. Approvals expire after 1 hour and are single use.
-**Everything else applies directly** with its scope (templates, internal aliases, mailbox changes,
-key revoke, …), keeps a before-snapshot, and can be undone with the `restore` tool. See
+renders, and approve or deny. Clients declaring the MCP **Tasks** extension can also receive
+approval-gated calls as durable tasks (`tasks/get` / `tasks/update` / `tasks/cancel`); clients
+declaring the **Events** extension can watch `mail.received`, `approval.updated` and
+`send.delivery` over `events/poll` or `events/stream`. Secret-revealing API-key kinds are always
+approved on the web page so the one-time secret is shown only to the owner there. Telegram just
+sends a notice with the link (no ✅/❌ buttons). The agent can never approve. Approvals expire after
+1 hour and are single use. **Everything else applies directly** with its scope (templates, internal
+aliases, mailbox changes, key revoke, …), keeps a before-snapshot, and can be undone with the
+`restore` tool. Structured message reads are also exposed as the resource
+`reccado://mailboxes/{mailboxId}/messages/{messageId}`. See
 [`docs/OPERATIONS.md`](docs/OPERATIONS.md) and [`SECURITY.md`](SECURITY.md).
 
 ## Transactional API (optional)
