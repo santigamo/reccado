@@ -1,4 +1,5 @@
 ---
+
 name: reccado-self-host
 description: Self-host Reccado (a serverless email inbox running entirely on Cloudflare Workers, Durable Objects, R2, D1 and Queues) into a user's own Cloudflare account, and operate it safely afterward. Use this skill when a user asks to deploy, self-host, set up, or configure Reccado on their own Cloudflare account/domain, or when wiring up the MCP/agent layer (read/search/draft) or the transactional API for mailbox access.
 ---
@@ -71,14 +72,14 @@ invariant instead.
 
 ### Required secrets and vars (define before deploying)
 
-| Name | Kind | Required? | Notes |
-| --- | --- | --- | --- |
-| `ACCESS_JWT_AUDIENCE` | secret | **Required** for any public deployment | Cloudflare Access application `aud` tag. Auth fails closed without it outside `localhost`. |
-| `ACCESS_TEAM_DOMAIN` | secret | **Required** for any public deployment | `https://<team>.cloudflareaccess.com` for the user's Zero Trust org. |
-| `ACCESS_ALLOWED_EMAILS` | secret | Bootstrap only | Comma-separated owner emails, unioned with the D1 owner registry (`owner_identities`). Auth fails closed when both are empty: `/api/*` and `/mcp` answer 503 rather than trusting whoever Access let through. |
-| `CLOUDFLARE_API_TOKEN` | secret | Optional | Least-privilege token for in-app provisioning automation only. Don't request broader scopes than zone read + DNS edit (setup:sending's SPF/DMARC/DKIM/MX records) + Email Routing write + Access app/policy write. Also enables setup:domain's up-front custom-domain conflict check. |
-| `PHASE0_DEBUG_TOKEN` | secret | Optional, dev-only | Gates `/api/debug/phase0/*` introspection endpoints. Leave unset in any deployment the user cares about being airtight — unset means the endpoints are unreachable. |
-| `MAIL_FROM_ADDRESS` | var (`wrangler.jsonc`) | **Required** | Verified outbound sender address on a domain onboarded to Email Sending. |
+| Name                    | Kind                   | Required?                              | Notes                                                                                                                                                                                                                                                                                 |
+| ----------------------- | ---------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ACCESS_JWT_AUDIENCE`   | secret                 | **Required** for any public deployment | Cloudflare Access application `aud` tag. Auth fails closed without it outside `localhost`.                                                                                                                                                                                            |
+| `ACCESS_TEAM_DOMAIN`    | secret                 | **Required** for any public deployment | `https://<team>.cloudflareaccess.com` for the user's Zero Trust org.                                                                                                                                                                                                                  |
+| `ACCESS_ALLOWED_EMAILS` | secret                 | Bootstrap only                         | Comma-separated owner emails, unioned with the D1 owner registry (`owner_identities`). Auth fails closed when both are empty: `/api/*` and `/mcp` answer 503 rather than trusting whoever Access let through.                                                                         |
+| `CLOUDFLARE_API_TOKEN`  | secret                 | Optional                               | Least-privilege token for in-app provisioning automation only. Don't request broader scopes than zone read + DNS edit (setup:sending's SPF/DMARC/DKIM/MX records) + Email Routing write + Access app/policy write. Also enables setup:domain's up-front custom-domain conflict check. |
+| `PHASE0_DEBUG_TOKEN`    | secret                 | Optional, dev-only                     | Gates `/api/debug/phase0/*` introspection endpoints. Leave unset in any deployment the user cares about being airtight — unset means the endpoints are unreachable.                                                                                                                   |
+| `MAIL_FROM_ADDRESS`     | var (`wrangler.jsonc`) | **Required**                           | Verified outbound sender address on a domain onboarded to Email Sending.                                                                                                                                                                                                              |
 
 See [`.dev.vars.example`](.dev.vars.example) for the local-dev form of these and
 [README.md § Configuration](README.md#configuration) for the full binding table.
@@ -89,15 +90,18 @@ This repo's current self-host path is script-first, not manual-first. Use the pa
 unless the user explicitly wants the low-level Wrangler sequence.
 
 1. **Clone/fork the repo**, run `pnpm install`, then run the local diagnosis once:
+
    ```bash
    pnpm doctor --env dev
    ```
 2. **Provision core Cloudflare resources with the scripted path**:
+
    ```bash
    pnpm wrangler login
    pnpm setup:cloud --env dev --domain <you.com> --address inbox@<you.com>
    pnpm setup:cloud --env dev --domain <you.com> --address inbox@<you.com> --apply
    ```
+
    What this actually does today:
    - creates the R2 bucket, queue, DLQ, and D1 database idempotently
    - resolves the real D1 id with `wrangler d1 list --json`
@@ -121,10 +125,12 @@ unless the user explicitly wants the low-level Wrangler sequence.
    path still needs a custom domain, Email Routing/Sending, and Cloudflare Access.
 
 3. **Attach a custom domain for the UI/API**:
+
    ```bash
    pnpm setup:domain --env dev --hostname inbox.<you.com>
    pnpm setup:domain --env dev --hostname inbox.<you.com> --apply
    ```
+
    Do not use `*.workers.dev` as the proof of a protected inbox. It can be useful for smoke tests,
    but Cloudflare Access must be verified on the custom hostname users will actually visit.
 
@@ -136,11 +142,13 @@ unless the user explicitly wants the low-level Wrangler sequence.
    falls back to an error-string check around the `wrangler deploy` call.
 
 4. **Wire inbound routing**:
+
    ```bash
    pnpm setup:routing --domain <you.com> --env dev
    pnpm setup:routing --domain <you.com> --env dev --apply
    pnpm setup:routing --domain <you.com> --env dev --catch-all --apply
    ```
+
    The normal path creates an explicit address rule. `--catch-all` configures `*@domain -> Worker`
    through Cloudflare's Email Routing REST API because Wrangler currently rejects that specific
    catch-all `worker` rule client-side. Then add the MX/SPF/DKIM records the script prints.
@@ -150,12 +158,14 @@ unless the user explicitly wants the low-level Wrangler sequence.
    bulk or experiments from the apex domain.
 
 5. **Configure outbound sending identity if replies are needed**:
+
    ```bash
    pnpm setup:sending --env dev --domain <you.com>
    pnpm setup:sending --env dev --domain <you.com> --dmarc-rua you@<you.com> --apply
    ```
+
    Every run prints a loud **Workers Paid** preflight first: Email Sending on a free plan can only
-   send to *verified destination addresses* — arbitrary-recipient sending needs a Workers Paid
+   send to _verified destination addresses_ — arbitrary-recipient sending needs a Workers Paid
    plan. The script can't detect the account's plan, so this is a manual check that does not block
    `--apply`.
 
@@ -179,15 +189,18 @@ unless the user explicitly wants the low-level Wrangler sequence.
    shortcut.
 
 6. **Put Cloudflare Access in front of the custom domain**:
+
    ```bash
    pnpm setup:access --env dev --hostname inbox.<you.com>
    pnpm setup:access --env dev --hostname inbox.<you.com> --aud <aud-tag> \
      --team-domain https://<team>.cloudflareaccess.com --apply
    ```
+
    That script sets the Worker secrets once you have the `aud` and team domain, but it does not
    create the Access application itself. Follow the dashboard guide it prints.
 
 7. **Verify before calling it done**:
+
    ```bash
    pnpm doctor --env dev --cloud --url https://inbox.<you.com>
    pnpm smoke:access https://inbox.<you.com>

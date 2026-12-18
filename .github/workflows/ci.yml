@@ -16,10 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         # Exercise the engines floor (package.json) plus the primary current version.
-        # 22.15.0 is the real floor: pnpm (packageManager) needs Node >= 22.13, and
-        # the build toolchain (vite config loader) needs module.registerHooks(),
-        # which was only added in Node 22.15.0. Anything lower fails `pnpm run build`.
-        node-version: ["22.15.0", "24"]
+        # 22.19.0 is the real floor: wrangler 4.176 requires Node >= 22.19.0 (and pnpm
+        # needs >= 22.13; the build toolchain's vite config loader needs
+        # module.registerHooks(), added in Node 22.15.0).
+        node-version: ["22.19.0", "24"]
     steps:
       - uses: actions/checkout@v7
 

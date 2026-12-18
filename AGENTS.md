@@ -29,7 +29,7 @@ informed decision from the user/supervisor.
   itself — the handler's only job is validate → write raw bytes to R2 → enqueue metadata.
 - Ingest must be idempotent across Email Routing retries, Queue retries, and DLQ replay. A
   duplicate delivery (same Message-ID or same raw SHA-256) must never create a second message row.
-  A reused Message-ID with a *different* raw body is a conflict to flag, not a silent overwrite.
+  A reused Message-ID with a _different_ raw body is a conflict to flag, not a silent overwrite.
 - Parser failures must never drop the email: keep a message row with `parse_status='failed'` and
   the raw R2 key preserved, and surface an ops event.
 
@@ -96,7 +96,7 @@ informed decision from the user/supervisor.
 ### Tooling
 
 - The Workers Vitest harness is configured in `vitest.config.ts` (via
-  `@cloudflare/vitest-pool-workers`, reading `wrangler.jsonc` `env.dev`). Do not remove it or fall
+  `@cloudflare/vitest-plugin`, reading `wrangler.jsonc` `env.dev`). Do not remove it or fall
   back to loading `vite.config.ts` for tests.
 - Use `rg` for search. Avoid broad full-repo reads unless the task genuinely requires it.
 - Use normal editor tooling (`apply_patch` or equivalent) for source edits; do not generate
@@ -135,7 +135,7 @@ informed decision from the user/supervisor.
 
 ## Build/Process Notes
 
-This section is current-state choreography — how to start a session and what's true *right now*.
+This section is current-state choreography — how to start a session and what's true _right now_.
 Unlike the invariants above, these are expected to go stale; if you notice a mismatch with the
 actual repo state, fix this section rather than trusting it blindly.
 
@@ -173,7 +173,7 @@ actual repo state, fix this section rather than trusting it blindly.
   `templates:write`, `routing:write`, `domains:write`, `keys:write`, `suppressions:write`
   (`src/lib/mcp-scopes.ts`). `tools/list` shows only the tools whose scope was granted; a call
   missing a scope gets the spec `insufficient_scope` signal naming it. `send` and the critical
-  control-plane kinds only create an *approval* (table `approvals`, frozen payload +
+  control-plane kinds only create an _approval_ (table `approvals`, frozen payload +
   `payload_hash`, 10 min, single use) that the owner approves with the owner web session on
   `/approve/:id` or in the inbox approvals pane (secret-revealing kinds on `/approve/:id` only;
   both use `POST /api/approvals/:id/approve` with the `payload_hash`) (Telegram carries a notice with the link, no buttons; passkeys/WebAuthn were removed
@@ -192,7 +192,7 @@ actual repo state, fix this section rather than trusting it blindly.
   `create_upload`, a single-use HMAC link `PUT /mcp/uploads/:token`, `src/mcp/draft-upload-route.ts`); the files are part of
   the frozen payload and the approval page lists each by name, type, size and hash. Control-plane
   kinds live in `src/lib/control-plane-kinds/*`. Better
-  Auth/`@better-auth/mcp` is 1.7.20; migrations run through `0031` (`0021` Better Auth 1.7.20,
+  Auth/`@better-auth/mcp` is 1.7.30; migrations run through `0031` (`0021` Better Auth 1.7.20,
   `0022` approvals, `0024` passkey (unused), `0025`–`0028` audit/approval metadata, intent payload,
   pending uniqueness, `0029` `mcp_client_policies` + `approvals.approved_via`/`auto_refused`,
   `0030` drops `mcp_client_policies`, `0031` adds `offline_access` to stored OAuth client scopes;
@@ -219,7 +219,7 @@ actual repo state, fix this section rather than trusting it blindly.
   explicit opt-in, an optional `OWNER_BOOTSTRAP_EMAILS` owner bootstrap exists, inbound size is
   capped, and mutating `/api/*` routes get an Origin-check CSRF defense. See `SECURITY.md` for the
   current posture and `CHANGELOG.md` for what's landed.
-- The web perimeter is **Better Auth inside the worker** (Better Auth 1.7.20): `/login` with e-mail
+- The web perimeter is **Better Auth inside the worker** (Better Auth 1.7.30): `/login` with e-mail
   OTP (registration closed to the owner registry ∪ `OWNER_BOOTSTRAP_EMAILS`), pairing-code rescue
   via `wrangler d1 execute`, `/mcp` over OAuth + `jwt()`, session cookie cache (5 min) with a
   confirm-send bypass, and migrations `0016`–`0019`. `BETTER_AUTH_SECRET` is set for the

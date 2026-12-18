@@ -61,6 +61,7 @@ rounds' conclusions are folded in below.
 ## 2. Target architecture
 
 ### 2.1 Transport and protocol
+
 - `@modelcontextprotocol/server` v2 `McpServer` factory, served by `createMcpHandler` from
   `agents/mcp/server`. Stateless: a fresh server per request, no DO, no session storage.
 - Human input uses MRTR `inputRequired` with **URL-mode** elicitation only (never form mode).
@@ -75,6 +76,7 @@ rounds' conclusions are folded in below.
 - Deterministic `tools/list` order.
 
 ### 2.2 Auth and connectivity
+
 - Stay on **Better Auth** (it already owns web login: OTP + TOTP 2FA). Do not move to
   `@cloudflare/workers-oauth-provider`.
 - Connectivity, in order of arrival:
@@ -92,19 +94,21 @@ rounds' conclusions are folded in below.
 - Owner gate (`requireMcpOwner`) unchanged.
 
 ### 2.3 Scopes
-| Scope | Grants | Default consent |
-|---|---|---|
-| `mail:read` | list/search/read (sensitive content redacted) | ✅ |
-| `mail:draft` | create/update/cancel drafts, tier-1 mailbox actions | ✅ |
-| `mail:send` | request a send (still needs approval) | ❌ step-up |
-| `mail:read:sensitive` | un-redacted OTP/reset content | ❌ never by default |
-| `admin` | read control plane; request tier-2 changes (still need approval) | ❌ step-up |
+
+| Scope                 | Grants                                                           | Default consent     |
+| --------------------- | ---------------------------------------------------------------- | ------------------- |
+| `mail:read`           | list/search/read (sensitive content redacted)                    | ✅                  |
+| `mail:draft`          | create/update/cancel drafts, tier-1 mailbox actions              | ✅                  |
+| `mail:send`           | request a send (still needs approval)                            | ❌ step-up          |
+| `mail:read:sensitive` | un-redacted OTP/reset content                                    | ❌ never by default |
+| `admin`               | read control plane; request tier-2 changes (still need approval) | ❌ step-up          |
 
 Scopes are checked **inside each handler**. Missing scope → `403 insufficient_scope` with
 `WWW-Authenticate: Bearer … scope="…"`, which makes the client re-prompt consent. The tool list
 is the same for every token (`cacheScope: "private"`).
 
 ### 2.4 The two tiers
+
 The line is **mailbox content vs control plane**, not "reversible vs irreversible" (disabling an
 alias is reversible, but mail bounced meanwhile is lost forever).
 
@@ -152,12 +156,14 @@ alias is reversible, but mail bounced meanwhile is lost forever).
     approves them directly (otherwise Telegram would bypass the passkey).
 
 ### 2.6 Read-side protection
+
 - At ingest, flag OTP / password-reset / magic-link mail (sender + pattern rules).
 - `read_message` / `read_thread` redact codes and links in flagged mail unless the token holds
   `mail:read:sensitive`.
 - Email bodies stay labelled as untrusted content in tool descriptions and results.
 
 ### 2.7 Code layout
+
 - **Service layer `src/lib/admin/*`**: the logic now inline in `src/api/hono.ts` and
   `src/api/mailbox-routes.ts` moves into services consumed by REST, CLI and MCP alike (one
   validation, one ownership check).
@@ -167,6 +173,7 @@ alias is reversible, but mail bounced meanwhile is lost forever).
   touched.
 
 ### 2.8 Audit
+
 `outbound_sends` and `ops_events` record: OAuth `client_id` (CIMD URL), token `sub`/`jti`,
 `intentId`, origin and approval channel (`web` | `telegram` | `mcp_approval`), payload hash.
 
@@ -177,28 +184,28 @@ alias is reversible, but mail bounced meanwhile is lost forever).
 Annotations: **R** = `readOnlyHint`, **D** = `destructiveHint`, **I** = `idempotentHint`.
 Tier 2 tools return `input_required` (URL) on 2026 clients, `pending` + `confirmUrl` on legacy.
 
-| Tool | Scope | Tier | Notes |
-|---|---|---|---|
-| `list_mailboxes` | mail:read | R | |
-| `list_threads` | mail:read | R | state/unread filters |
-| `read_thread` | mail:read | R | redaction applies |
-| `read_message` | mail:read | R | redaction; attachments as `resource_link` |
-| `search_messages` | mail:read | R | single mailbox or all |
-| `update_messages` | mail:draft | 1 · I | read/unread, labels, archive, trash (batch) |
-| `save_draft` | mail:draft | 1 · I | create or update; reply mode keeps threading |
-| `cancel_draft` | mail:draft | 1 | |
-| `send` | mail:send | 2 | from a draft id; re-call with `intentId` for status; returns delivery state with feedback liveness ("no telemetry" ≠ delivered) |
-| `get_health` | admin | R | `/api/health` incl. sending feedback liveness |
-| `list_ops` | admin | R | ops events, DLQ, suppressions |
-| `list_config` | admin | R | domains (+status), aliases, routing rules, templates, API keys (no secrets) |
-| `manage_mailbox` | admin | 2 · D | create / update / disable |
-| `manage_domain` | admin | 2 · D | add / provision / update / disable |
-| `manage_routing` | admin | 2 · D | aliases + routing rules |
-| `manage_template` | admin | 2 · D | upsert / sync / archive; preview render is R |
-| `manage_api_key` | admin | 2 · D | create / rotate / revoke / scopes; secret shown only on the approval page, never returned to the agent |
-| `remove_suppression` | admin | 2 · D | |
-| `restore` | admin | 2 | undo a soft delete from the `ops_events` snapshot |
-| `reconcile_stale` | admin | 2 | transactional `unknown` review |
+| Tool                 | Scope      | Tier  | Notes                                                                                                                           |
+| -------------------- | ---------- | ----- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `list_mailboxes`     | mail:read  | R     |                                                                                                                                 |
+| `list_threads`       | mail:read  | R     | state/unread filters                                                                                                            |
+| `read_thread`        | mail:read  | R     | redaction applies                                                                                                               |
+| `read_message`       | mail:read  | R     | redaction; attachments as `resource_link`                                                                                       |
+| `search_messages`    | mail:read  | R     | single mailbox or all                                                                                                           |
+| `update_messages`    | mail:draft | 1 · I | read/unread, labels, archive, trash (batch)                                                                                     |
+| `save_draft`         | mail:draft | 1 · I | create or update; reply mode keeps threading                                                                                    |
+| `cancel_draft`       | mail:draft | 1     |                                                                                                                                 |
+| `send`               | mail:send  | 2     | from a draft id; re-call with `intentId` for status; returns delivery state with feedback liveness ("no telemetry" ≠ delivered) |
+| `get_health`         | admin      | R     | `/api/health` incl. sending feedback liveness                                                                                   |
+| `list_ops`           | admin      | R     | ops events, DLQ, suppressions                                                                                                   |
+| `list_config`        | admin      | R     | domains (+status), aliases, routing rules, templates, API keys (no secrets)                                                     |
+| `manage_mailbox`     | admin      | 2 · D | create / update / disable                                                                                                       |
+| `manage_domain`      | admin      | 2 · D | add / provision / update / disable                                                                                              |
+| `manage_routing`     | admin      | 2 · D | aliases + routing rules                                                                                                         |
+| `manage_template`    | admin      | 2 · D | upsert / sync / archive; preview render is R                                                                                    |
+| `manage_api_key`     | admin      | 2 · D | create / rotate / revoke / scopes; secret shown only on the approval page, never returned to the agent                          |
+| `remove_suppression` | admin      | 2 · D |                                                                                                                                 |
+| `restore`            | admin      | 2     | undo a soft delete from the `ops_events` snapshot                                                                               |
+| `reconcile_stale`    | admin      | 2     | transactional `unknown` review                                                                                                  |
 
 (Exact grouping may shift during P3/P5; keep destructive operations in tools carrying `D`.)
 
@@ -211,6 +218,7 @@ Each phase ends with the AGENTS.md handoff block, evidence against `reccado-dev`
 `pnpm run build`. Deploy only via `pnpm run deploy:dev`.
 
 ### P0a — Usable today
+
 - [x] Bump `better-auth` + `@better-auth/mcp` to 1.7.20; regression-test login (OTP, TOTP),
       session, `/mcp` 401 + discovery. (T1, merged e61fb89)
 - [x] D1 migration `0021_better_auth_1_7_20.sql` (account table rebuild: `issuer` nullable).
@@ -238,6 +246,7 @@ Each phase ends with the AGENTS.md handoff block, evidence against `reccado-dev`
 **Done when:** Claude Code lists and calls the 5 tools against the live deployment.
 
 ### P0b — SDK v2 port
+
 - [x] `agents` → 0.33, add `@modelcontextprotocol/server` 2.4.0; SDK v1 no longer a direct dep. (T3, merged)
 - [x] Port the 5 tools to a v2 factory on `agents/mcp/server` `createMcpHandler`;
       `legacy: "stateless"`; Host/Origin protection for the custom domain.
@@ -245,6 +254,7 @@ Each phase ends with the AGENTS.md handoff block, evidence against `reccado-dev`
 - [x] Both protocol eras verified in the Workers test pool (2026-07-28 `server/discover`; 2025-06-18 `initialize`). Live client check pending deploy.
 
 ### P1 — CIMD
+
 - [x] `@better-auth/cimd` 1.7.20 with a Workers-native guarded transport, **opt-in** via
       `MCP_CIMD_ENABLED` (default false); `global_fetch_strictly_public` NOT enabled (see decision
       log). (T7, merged 83350bd)
@@ -260,11 +270,13 @@ Each phase ends with the AGENTS.md handoff block, evidence against `reccado-dev`
       pre-registration path (`operator mcp register`).
 
 ### P2 — Service layer
+
 - [x] Extract mailbox/domain/alias/routing/template/key/suppression/ops logic into
       `src/lib/admin/*` (services take the trusted `AuthContext`; `AdminError` → same HTTP). (T2, merged)
 - [x] REST routes switch to services with existing tests unchanged and green.
 
 ### P3 — Read, draft, tier 1, admin reads
+
 - [x] Read tools incl. `read_thread`, cross-mailbox search (active owned mailboxes only). (T8, merged
       0745986; finished by Grok after Codex quota ran out.) Attachments and raw MIME are **MCP
       resources** (`reccado://mailboxes/{id}/messages/{id}/attachments/{id}`, `…/raw`) served by
@@ -321,6 +333,7 @@ Each phase ends with the AGENTS.md handoff block, evidence against `reccado-dev`
       `mcp` intent.
 
 ### P5 — Tier-2 admin
+
 - [x] `manage_*`, `remove_suppression`, `restore`, `reconcile_stale` through approvals, with
       batch intents (≤20). (T13c `src/mcp/admin-tools.ts`; T13b-kinds
       `src/lib/control-plane-kinds/*`, registry `src/lib/control-plane-registry.ts`.)
@@ -341,6 +354,7 @@ Each phase ends with the AGENTS.md handoff block, evidence against `reccado-dev`
       no auto-retry → operator reconciliation.
 
 ### P6 — Docs and invariant
+
 - [x] Update AGENTS.md invariant, SECURITY.md, README, OPERATIONS.md (see §6). (T14, also SKILL.md, ARCHITECTURE.md, CHANGELOG.md)
 - [x] Mark `docs/plans/transactional-api.md` decision "API keys are never exposed as MCP
       capabilities" as superseded by this plan.
@@ -351,17 +365,17 @@ Each phase ends with the AGENTS.md handoff block, evidence against `reccado-dev`
 
 Things the design depends on that are not yet proven live. Fill in with date + evidence.
 
-| Item | Status | Evidence |
-|---|---|---|
-| better-auth 1.7.20 rejects session JWTs at `/mcp` | ⏳ | |
-| Claude Code connects with a pre-registered client | ⏳ | |
-| Codex: pre-registered clients / negotiated protocol | ⏳ | |
-| `client_id` presented by Claude Code / claude.ai (CIMD) | ⏳ | |
-| `@better-auth/cimd` works on Workers with safe fetch | ⏳ | |
-| `@better-auth/passkey` works on Workers | ⏳ | |
-| URL elicitation UX in Claude Code, claude.ai web, claude.ai mobile | ⏳ | |
-| Legacy client path (`pending` + re-call) works on stateless handler | ⏳ | |
-| DPoP support in clients | ⏳ | |
+| Item                                                                | Status | Evidence |
+| ------------------------------------------------------------------- | ------ | -------- |
+| better-auth 1.7.20 rejects session JWTs at `/mcp`                   | ⏳     |          |
+| Claude Code connects with a pre-registered client                   | ⏳     |          |
+| Codex: pre-registered clients / negotiated protocol                 | ⏳     |          |
+| `client_id` presented by Claude Code / claude.ai (CIMD)             | ⏳     |          |
+| `@better-auth/cimd` works on Workers with safe fetch                | ⏳     |          |
+| `@better-auth/passkey` works on Workers                             | ⏳     |          |
+| URL elicitation UX in Claude Code, claude.ai web, claude.ai mobile  | ⏳     |          |
+| Legacy client path (`pending` + re-call) works on stateless handler | ⏳     |          |
+| DPoP support in clients                                             | ⏳     |          |
 
 ---
 
@@ -372,6 +386,7 @@ send and every control-plane change it initiates requires the owner's approval o
 server-rendered page, bound to the exact payload by a passkey with user verification.**
 
 Accepted residual risk:
+
 - The model can leak mail it legitimately read (non-sensitive) through other tools or servers.
 - Native clients' localhost OAuth redirect can be intercepted by a local process.
 - Compromise of the owner's device **and** authenticator defeats approval.
@@ -453,6 +468,7 @@ Merged to `main` and live (reccado-dev `e2da106f`). Verified live with a real Cl
 connection: OAuth login + consent, `list_mailboxes` and `get_health` over `/mcp`.
 
 Incidents fixed after the final-model deploy:
+
 - **Inbound ingest dead-lettered** (2026-11-15 → 2026-11-16, 6 messages): a stray
   `template_allowlist_json = excluded.…` line landed in the `ingest_events` upsert instead of the
   API-key projection upsert, so the conflict path failed. Fixed in `6932ab0` with a regression test.
@@ -465,6 +481,7 @@ Incidents fixed after the final-model deploy:
   self-fetch fail like production.
 
 Open (not blocking):
+
 - Transcribo templates `app-connected{,-fr,-pt}` not created yet; no Transcribo key allows the
   existing `-fr`/`-pt` templates nor `subscription-renewal-reminder` (sends of those are rejected
   `template_not_allowed`). Doable now over MCP with `templates:write` + `keys:write`, no approval.
@@ -478,17 +495,17 @@ Open (not blocking):
 
 ## Decision log
 
-| Date | Decision | Why |
-|---|---|---|
-| 2026-11-11 | Stateless SDK v2 + MRTR; no `McpAgent` DO | Spec 2026-07-28 removed sessions; `McpAgent` is the frozen v1 path |
-| 2026-11-11 | Stay on Better Auth; add CIMD; close DCR; register cmd as plan B | Better Auth already owns web login; CIMD is spec-preferred |
-| 2026-11-11 | Owner chose "confirm in the MCP client"; implemented as URL-mode approval page | Form-mode accept is not proof of a human (hooks / auto-answer) |
-| 2026-11-11 | ~~Passkey per approval, challenge bound to intent + payload hash, no fallback~~ **Superseded 2026-11-14** (Telegram button / web session) | Only step a browser-driving agent cannot complete |
-| 2026-11-11 | Tiers = mailbox content vs control plane | Reversible ≠ harmless (bounced mail, template sends, impersonation) |
-| 2026-11-11 | One `approvals` table (renamed `telegram_actions`); send authority stays in DO | Fewest concepts while respecting the DO-is-authoritative invariant |
-| 2026-11-11 | Human-authored Telegram/web sends keep current flow | Approval guards against the agent, not the owner |
-| 2026-11-11 | Owner registry never exposed over MCP | Privilege-escalation target with no agent use case |
-| 2026-11-11 | CIMD on a Workers-native fetch transport (https only, no IP literals / local names / own zone, no redirects, size+timeout limits), **no** `global_fetch_strictly_public`, gated by `MCP_CIMD_ENABLED` (default false) until verified live | `@better-auth/cimd` demands exact-once DNS + address pinning, which Workers fetch cannot provide; Workers egress has no private network behind it and refuses raw-IP fetches. Deliberate, documented deviation; pre-registration remains the default path |
-| 2026-11-11 | Supersedes transactional-api.md "keys never exposed via MCP" (from P5) | Owner requested key admin over MCP; secret never reaches the agent |
-| 2026-11-14 | Passkey removed; Telegram button + web-session approval; delegated clients may auto-apply bounded low-risk kinds (never sends) | Owner decision; mail-reading tokens are the injection boundary |
-| 2026-11-14 | Final permission model: fine-grained `resource:action` scopes (no `admin`), filtered `tools/list`, `insufficient_scope`; approval only on `/approve/:id` (web session) for send + irreversible/exfiltrating kinds; all other writes direct + `restore`; delegation policies, Telegram buttons and batches removed; CIMD on | Spec best practices (omnibus scope anti-pattern), Stripe-style confirmation for a short irreversible list, lethal-trifecta reasoning; supersedes the earlier same-day Telegram/delegation row |
+| Date       | Decision                                                                                                                                                                                                                                                                                                                   | Why                                                                                                                                                                                                                                                       |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-11 | Stateless SDK v2 + MRTR; no `McpAgent` DO                                                                                                                                                                                                                                                                                  | Spec 2026-07-28 removed sessions; `McpAgent` is the frozen v1 path                                                                                                                                                                                        |
+| 2026-11-11 | Stay on Better Auth; add CIMD; close DCR; register cmd as plan B                                                                                                                                                                                                                                                           | Better Auth already owns web login; CIMD is spec-preferred                                                                                                                                                                                                |
+| 2026-11-11 | Owner chose "confirm in the MCP client"; implemented as URL-mode approval page                                                                                                                                                                                                                                             | Form-mode accept is not proof of a human (hooks / auto-answer)                                                                                                                                                                                            |
+| 2026-11-11 | ~~Passkey per approval, challenge bound to intent + payload hash, no fallback~~ **Superseded 2026-11-14** (Telegram button / web session)                                                                                                                                                                                  | Only step a browser-driving agent cannot complete                                                                                                                                                                                                         |
+| 2026-11-11 | Tiers = mailbox content vs control plane                                                                                                                                                                                                                                                                                   | Reversible ≠ harmless (bounced mail, template sends, impersonation)                                                                                                                                                                                       |
+| 2026-11-11 | One `approvals` table (renamed `telegram_actions`); send authority stays in DO                                                                                                                                                                                                                                             | Fewest concepts while respecting the DO-is-authoritative invariant                                                                                                                                                                                        |
+| 2026-11-11 | Human-authored Telegram/web sends keep current flow                                                                                                                                                                                                                                                                        | Approval guards against the agent, not the owner                                                                                                                                                                                                          |
+| 2026-11-11 | Owner registry never exposed over MCP                                                                                                                                                                                                                                                                                      | Privilege-escalation target with no agent use case                                                                                                                                                                                                        |
+| 2026-11-11 | CIMD on a Workers-native fetch transport (https only, no IP literals / local names / own zone, no redirects, size+timeout limits), **no** `global_fetch_strictly_public`, gated by `MCP_CIMD_ENABLED` (default false) until verified live                                                                                  | `@better-auth/cimd` demands exact-once DNS + address pinning, which Workers fetch cannot provide; Workers egress has no private network behind it and refuses raw-IP fetches. Deliberate, documented deviation; pre-registration remains the default path |
+| 2026-11-11 | Supersedes transactional-api.md "keys never exposed via MCP" (from P5)                                                                                                                                                                                                                                                     | Owner requested key admin over MCP; secret never reaches the agent                                                                                                                                                                                        |
+| 2026-11-14 | Passkey removed; Telegram button + web-session approval; delegated clients may auto-apply bounded low-risk kinds (never sends)                                                                                                                                                                                             | Owner decision; mail-reading tokens are the injection boundary                                                                                                                                                                                            |
+| 2026-11-14 | Final permission model: fine-grained `resource:action` scopes (no `admin`), filtered `tools/list`, `insufficient_scope`; approval only on `/approve/:id` (web session) for send + irreversible/exfiltrating kinds; all other writes direct + `restore`; delegation policies, Telegram buttons and batches removed; CIMD on | Spec best practices (omnibus scope anti-pattern), Stripe-style confirmation for a short irreversible list, lethal-trifecta reasoning; supersedes the earlier same-day Telegram/delegation row                                                             |

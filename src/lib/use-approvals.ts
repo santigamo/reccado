@@ -14,14 +14,7 @@ import { cancelDraft, createDraft } from "./mail";
 import { useAsyncResource } from "./use-mail";
 
 export type ApprovalStatus =
-	| "pending"
-	| "approved"
-	| "sent"
-	| "denied"
-	| "expired"
-	| "stale"
-	| "executed"
-	| "failed";
+	"pending" | "approved" | "sent" | "denied" | "expired" | "stale" | "executed" | "failed";
 
 export type ApprovalField = { label: string; value: string; format?: "text" | "pre" | "list" };
 export type ApprovalWarning = { code: string; message: string; address?: string };

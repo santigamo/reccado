@@ -10,14 +10,14 @@ disagree, the code wins. Please report the mismatch.
 
 ## 1. Who owns what
 
-| The operator provisions and owns | You own |
-| --- | --- |
-| The Reccado deployment and its host (`https://<host>`) | The code that calls `/v1/...` |
-| The **mailbox** (`mbx_...`), which is where replies land. Mailboxes live on the zone, e.g. `hola@example.com` | Choosing *when* to send and to *whom* |
-| The **sending identity** bound to your key: an address on the sending subdomain, e.g. `hola@send.example.com`, plus an optional display name (`Transcribo <hola@send.example.com>`) | Your idempotency keys and retry logic |
-| The **API keys**, created once and handed to you out of band (a password manager entry, for example). The plaintext is shown exactly once at creation | Storing the key as a secret. Never ship it to a browser |
-| Template storage, the recipient policy, quota and expiry on each key | Template **content**, if you keep it in your repo and have it synced (§6) |
-| Suppression list administration (§8) | Reacting to `recipient_suppressed` in your UX |
+| The operator provisions and owns                                                                                                                                                    | You own                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| The Reccado deployment and its host (`https://<host>`)                                                                                                                              | The code that calls `/v1/...`                                             |
+| The **mailbox** (`mbx_...`), which is where replies land. Mailboxes live on the zone, e.g. `hola@example.com`                                                                       | Choosing _when_ to send and to _whom_                                     |
+| The **sending identity** bound to your key: an address on the sending subdomain, e.g. `hola@send.example.com`, plus an optional display name (`Transcribo <hola@send.example.com>`) | Your idempotency keys and retry logic                                     |
+| The **API keys**, created once and handed to you out of band (a password manager entry, for example). The plaintext is shown exactly once at creation                               | Storing the key as a secret. Never ship it to a browser                   |
+| Template storage, the recipient policy, quota and expiry on each key                                                                                                                | Template **content**, if you keep it in your repo and have it synced (§6) |
+| Suppression list administration (§8)                                                                                                                                                | Reacting to `recipient_suppressed` in your UX                             |
 
 A mailbox cannot live on the sending subdomain. Provisioning enables Email Routing for the
 **zone** (`src/lib/provision.ts:305-314`). The sending subdomain only gets Email Sending
@@ -77,12 +77,12 @@ Content-Type: application/json
 
 **Body** (`src/lib/transactional-send.ts:12-30`)
 
-| Field | Rule |
-| --- | --- |
-| `template` | string, 1–120 characters, must be on the key's allowlist and active in the mailbox |
-| `to` | one email address. There is no CC, BCC, list, attachment or custom header |
-| `replyTo` | optional. One bare email address (surrounding spaces are trimmed, at most 254 characters), sent as the message's `Reply-To` header so replies go there instead of to the key's sender. No display name (`Name <addr>`), no list. Omit it for no `Reply-To` header |
-| `variables` | optional object of **string → string**. At most 50 entries, each value at most 10 000 characters. Numbers and booleans are rejected, so stringify them first |
+| Field       | Rule                                                                                                                                                                                                                                                              |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `template`  | string, 1–120 characters, must be on the key's allowlist and active in the mailbox                                                                                                                                                                                |
+| `to`        | one email address. There is no CC, BCC, list, attachment or custom header                                                                                                                                                                                         |
+| `replyTo`   | optional. One bare email address (surrounding spaces are trimmed, at most 254 characters), sent as the message's `Reply-To` header so replies go there instead of to the key's sender. No display name (`Name <addr>`), no list. Omit it for no `Reply-To` header |
+| `variables` | optional object of **string → string**. At most 50 entries, each value at most 10 000 characters. Numbers and booleans are rejected, so stringify them first                                                                                                      |
 
 A body that fails the schema answers `403 invalid_request_body`. A body that is not JSON answers
 `400 {"error":"invalid_json"}`.
@@ -119,8 +119,13 @@ A body that fails the schema answers `403 invalid_request_body`. A body that is 
 Every JSON response from the send route has this shape (`transactional-send.ts:38-44`):
 
 ```json
-{ "status": "sent|accepted|rejected|idempotency_conflict|permanent_failure|unknown",
-  "requestId": "…", "keyId": "…", "providerMessageId": "…", "error": "…" }
+{
+	"status": "sent|accepted|rejected|idempotency_conflict|permanent_failure|unknown",
+	"requestId": "…",
+	"keyId": "…",
+	"providerMessageId": "…",
+	"error": "…"
+}
 ```
 
 A rejection carries `requestId: ""`. The HTTP status is derived from `status` and `error` by
@@ -133,34 +138,34 @@ A rejection carries `requestId: ""`. The HTTP status is derived from `status` an
 > reported as a broken configuration. Match on `error`, and treat unknown `error` values as
 > "rejected, do not retry".
 
-| HTTP | `status` / `error` | Meaning | What you do |
-| --- | --- | --- | --- |
-| 200 | `sent` | The provider accepted the message. This is not proof of delivery (see §5) | Store `requestId` and `providerMessageId` |
-| 202 | `accepted` | A replay of a request that is still in flight | Poll status, or replay the same key later |
-| 504 | `unknown` / `ambiguous` | The provider call failed ambiguously, so the mail may or may not have gone out | **Never resend with a new key.** Replaying the same key is safe and returns the current outcome, which a delivery event can later settle to `sent`/`permanent_failure`. Show the user "sending", poll status, and escalate to the operator if it stays `unknown` |
-| 502 | `permanent_failure` | The provider definitively refused. Nothing was sent | Don't loop. Page the operator (usually a sender or domain setup problem). Once it is fixed, a **new** idempotency key is safe |
-| 409 | `idempotency_conflict` | Idempotency key reused with a different payload | A bug in your code. Don't retry |
-| 401 | `missing_authorization` | No `Bearer` header | Configuration bug |
-| 403 | `invalid_api_key` | Malformed, unknown, wrong mailbox or wrong secret | Check the configured key. Page the operator if it is right |
-| 403 | `key_revoked` / `key_expired` | The secret is correct but the key was revoked (or rotated) or is past `expiresAt`. Only returned after the secret verifies, so a wrong secret never learns a key's state (`transactional-send-ops.ts:77-124`) | Page the operator for a new key |
-| 403 | `insufficient_scope` | The key lacks `transactional:send` or `transactional:templates:use` | Page the operator |
-| 403 | `test_key_not_allowed_in_production_send` | An `rck_test_` key was used to send | Use a live key |
-| 400 / 403 | `idempotency_key_required` / `idempotency_key_too_long` | Header missing or longer than 255 characters | Fix your client |
-| 403 | `invalid_request_body` | The body failed the schema in §3 | Fix your client |
-| 403 | `template_not_allowed` | The template is not on this key's allowlist | Ask the operator to widen the allowlist |
-| 403 | `template_not_found` | The template doesn't exist **or is archived** in this mailbox | Sync templates (§6) or fix the id |
-| 403 | `missing_variables`, `unknown_variables`, or both comma-joined | The variable set is not exactly the template's placeholders. Names are not listed | Fix the caller or the template (§6) |
-| 403 | `template_interpolation_failed` | A variable put CR/LF into the subject | Sanitize that value |
-| 403 | `not_allowed_by_policy` | The recipient matched no allow rule | Surface it to your user, or ask for a policy change |
-| 403 | `denied_by_policy` | The recipient matched a `!` deny rule | Same as `not_allowed_by_policy` |
-| 403 | `recipient_suppressed` | The address previously hard-bounced or complained (§8) | **Don't retry.** Tell the user the address can't receive mail and ask for another |
-| 429 | `quota_exceeded` | Either the per-key limit of 60 requests per UTC minute or the key's daily quota per UTC day. The response doesn't say which | Back off. The minute window resets at the next UTC minute and the daily one at 00:00 UTC. If it persists, ask the operator for a higher quota |
-| 403 | `internal_error` | A reservation race the code could not resolve (`transactional-send-ops.ts:345`) | Replay the same key |
-| 400 | `{"error":"invalid_json"}` | The body was not JSON | Fix your client |
-| 415 / 413 | plain text | Wrong Content-Type, or body over 100 000 bytes | Fix your client |
-| 404 / 405 | plain text | Wrong path or method | Fix the URL |
-| 503 | `{"error":"transactional_api_not_configured"}` | The deployment has no key pepper | Page the operator |
-| other 5xx | not the JSON contract | An unexpected server error | Treat like `unknown`: replay the same key and don't resend |
+| HTTP      | `status` / `error`                                             | Meaning                                                                                                                                                                                                       | What you do                                                                                                                                                                                                                                                      |
+| --------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 200       | `sent`                                                         | The provider accepted the message. This is not proof of delivery (see §5)                                                                                                                                     | Store `requestId` and `providerMessageId`                                                                                                                                                                                                                        |
+| 202       | `accepted`                                                     | A replay of a request that is still in flight                                                                                                                                                                 | Poll status, or replay the same key later                                                                                                                                                                                                                        |
+| 504       | `unknown` / `ambiguous`                                        | The provider call failed ambiguously, so the mail may or may not have gone out                                                                                                                                | **Never resend with a new key.** Replaying the same key is safe and returns the current outcome, which a delivery event can later settle to `sent`/`permanent_failure`. Show the user "sending", poll status, and escalate to the operator if it stays `unknown` |
+| 502       | `permanent_failure`                                            | The provider definitively refused. Nothing was sent                                                                                                                                                           | Don't loop. Page the operator (usually a sender or domain setup problem). Once it is fixed, a **new** idempotency key is safe                                                                                                                                    |
+| 409       | `idempotency_conflict`                                         | Idempotency key reused with a different payload                                                                                                                                                               | A bug in your code. Don't retry                                                                                                                                                                                                                                  |
+| 401       | `missing_authorization`                                        | No `Bearer` header                                                                                                                                                                                            | Configuration bug                                                                                                                                                                                                                                                |
+| 403       | `invalid_api_key`                                              | Malformed, unknown, wrong mailbox or wrong secret                                                                                                                                                             | Check the configured key. Page the operator if it is right                                                                                                                                                                                                       |
+| 403       | `key_revoked` / `key_expired`                                  | The secret is correct but the key was revoked (or rotated) or is past `expiresAt`. Only returned after the secret verifies, so a wrong secret never learns a key's state (`transactional-send-ops.ts:77-124`) | Page the operator for a new key                                                                                                                                                                                                                                  |
+| 403       | `insufficient_scope`                                           | The key lacks `transactional:send` or `transactional:templates:use`                                                                                                                                           | Page the operator                                                                                                                                                                                                                                                |
+| 403       | `test_key_not_allowed_in_production_send`                      | An `rck_test_` key was used to send                                                                                                                                                                           | Use a live key                                                                                                                                                                                                                                                   |
+| 400 / 403 | `idempotency_key_required` / `idempotency_key_too_long`        | Header missing or longer than 255 characters                                                                                                                                                                  | Fix your client                                                                                                                                                                                                                                                  |
+| 403       | `invalid_request_body`                                         | The body failed the schema in §3                                                                                                                                                                              | Fix your client                                                                                                                                                                                                                                                  |
+| 403       | `template_not_allowed`                                         | The template is not on this key's allowlist                                                                                                                                                                   | Ask the operator to widen the allowlist                                                                                                                                                                                                                          |
+| 403       | `template_not_found`                                           | The template doesn't exist **or is archived** in this mailbox                                                                                                                                                 | Sync templates (§6) or fix the id                                                                                                                                                                                                                                |
+| 403       | `missing_variables`, `unknown_variables`, or both comma-joined | The variable set is not exactly the template's placeholders. Names are not listed                                                                                                                             | Fix the caller or the template (§6)                                                                                                                                                                                                                              |
+| 403       | `template_interpolation_failed`                                | A variable put CR/LF into the subject                                                                                                                                                                         | Sanitize that value                                                                                                                                                                                                                                              |
+| 403       | `not_allowed_by_policy`                                        | The recipient matched no allow rule                                                                                                                                                                           | Surface it to your user, or ask for a policy change                                                                                                                                                                                                              |
+| 403       | `denied_by_policy`                                             | The recipient matched a `!` deny rule                                                                                                                                                                         | Same as `not_allowed_by_policy`                                                                                                                                                                                                                                  |
+| 403       | `recipient_suppressed`                                         | The address previously hard-bounced or complained (§8)                                                                                                                                                        | **Don't retry.** Tell the user the address can't receive mail and ask for another                                                                                                                                                                                |
+| 429       | `quota_exceeded`                                               | Either the per-key limit of 60 requests per UTC minute or the key's daily quota per UTC day. The response doesn't say which                                                                                   | Back off. The minute window resets at the next UTC minute and the daily one at 00:00 UTC. If it persists, ask the operator for a higher quota                                                                                                                    |
+| 403       | `internal_error`                                               | A reservation race the code could not resolve (`transactional-send-ops.ts:345`)                                                                                                                               | Replay the same key                                                                                                                                                                                                                                              |
+| 400       | `{"error":"invalid_json"}`                                     | The body was not JSON                                                                                                                                                                                         | Fix your client                                                                                                                                                                                                                                                  |
+| 415 / 413 | plain text                                                     | Wrong Content-Type, or body over 100 000 bytes                                                                                                                                                                | Fix your client                                                                                                                                                                                                                                                  |
+| 404 / 405 | plain text                                                     | Wrong path or method                                                                                                                                                                                          | Fix the URL                                                                                                                                                                                                                                                      |
+| 503       | `{"error":"transactional_api_not_configured"}`                 | The deployment has no key pepper                                                                                                                                                                              | Page the operator                                                                                                                                                                                                                                                |
+| other 5xx | not the JSON contract                                          | An unexpected server error                                                                                                                                                                                    | Treat like `unknown`: replay the same key and don't resend                                                                                                                                                                                                       |
 
 Rules of thumb: 2xx means the provider accepted the message. `502`/`504` must never be
 reported as sent. `429` means back off. Every other `4xx` needs a person: yours for client bugs
@@ -179,9 +184,17 @@ The key is authenticated exactly as on the send route (same secret check, same c
 insufficient_scope`, `404 not_found` (including another key's request).
 
 ```json
-{ "requestId": "…", "status": "sent", "providerMessageId": "…", "createdAt": "…",
-  "errorCode": null, "deliveryStatus": "delivered", "deliveryEventAt": "…",
-  "resolvedVia": null, "deliveryFeedback": { "state": "live", "reason": null } }
+{
+	"requestId": "…",
+	"status": "sent",
+	"providerMessageId": "…",
+	"createdAt": "…",
+	"errorCode": null,
+	"deliveryStatus": "delivered",
+	"deliveryEventAt": "…",
+	"resolvedVia": null,
+	"deliveryFeedback": { "state": "live", "reason": null }
+}
 ```
 
 - `status` uses the **stored** vocabulary, `pending | sent | failed | unknown`, which differs
@@ -191,7 +204,7 @@ insufficient_scope`, `404 not_found` (including another key's request).
 - `deliveryStatus` comes from Cloudflare lifecycle events: `delivered`, `deferred`, `bounced`,
   `rejected`, `complained` or `failed` (`src/cloudflare/email-events.ts:160-219`). It is `null`
   until an event arrives.
-- `resolvedVia: "envelope_correlation"` means an `unknown` was settled by *inferring* which
+- `resolvedVia: "envelope_correlation"` means an `unknown` was settled by _inferring_ which
   request an event belonged to, rather than from a provider acknowledgement. Treat that as weaker
   evidence.
 - `deliveryFeedback.state` (`src/lib/feedback-liveness.ts:67-116`) tells you whether events
@@ -325,7 +338,7 @@ Keys are defined in `src/lib/transactional-keys.ts` and created through
   the old key gets `403 key_revoked`. Two consequences:
   - Deploy the new secret right after rotating.
   - **Idempotency does not carry across rotation**, because it is scoped to the key id. Replaying
-    an old idempotency key under the new key is a *new send*. Don't replay pre-rotation keys
+    an old idempotency key under the new key is a _new send_. Don't replay pre-rotation keys
     blindly, and check the old request's status first.
 - **Revocation** is immediate and has the same effect on requests in flight.
 - Rotating the deployment's pepper invalidates every key (README "Transactional API").

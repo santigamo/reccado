@@ -163,7 +163,7 @@ export async function mapTelegramTopic(
 	const config = readTelegramConfig(env);
 	if (!config) return bridgeDisabled();
 	const mailbox = await getMailbox(env.INDEX_DB, input.mailboxId);
-	if (!mailbox || mailbox.status !== "active") {
+	if (mailbox?.status !== "active") {
 		return refuse(404, "mailbox_not_found", `No active mailbox ${input.mailboxId}.`);
 	}
 	const binding = await readBinding(env);

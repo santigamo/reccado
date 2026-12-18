@@ -58,14 +58,14 @@ package.
   the web refused to send it (`approval_required`, "Approval expired") — a dead end. The rule is
   now: the agent can never send; an agent-initiated send needs the hash-bound approval; the owner
   may send an agent-written draft directly with the owner web session, bound to the content they
-  were shown; never from Telegram. *Direct send.* `GET /drafts/:id` serves a `content_fingerprint`
+  were shown; never from Telegram. _Direct send._ `GET /drafts/:id` serves a `content_fingerprint`
   (SHA-256 over the draft's recipients, subject, text and HTML bodies, files and thread/parent);
   the composer sends an untouched agent draft as it is with `draftFingerprint` on `confirm-send`.
   Only that web route mints the new `owner-web-send.v1` HMAC proof (Origin present and equal,
   session re-read with the cookie cache off); the mailbox DO compares the fingerprint with the
   frozen send snapshot atomically and answers `draft_changed` (nothing sent) when the agent edited
   it in between — the composer then reloads it with "The agent changed this draft after you opened
-  it". Without a fingerprint (or from Telegram) an agent draft is still refused. *Takeover.* Saving
+  it". Without a fingerprint (or from Telegram) an agent draft is still refused. _Takeover._ Saving
   an agent draft from the web (or adding a file to it) makes it the owner's (`origin` `web`): the
   agent's `save_draft` / `cancel_draft` / `send` on it answer `draft_not_agent_owned`, checked in
   the DO with the write; a replayed `save_draft` key no longer re-claims a draft. A takeover or a
@@ -76,14 +76,14 @@ package.
   approval link" copy are gone.
 
 - **Delete forever and Empty trash (2026-11-16).** The first permanent deletion in the mail client,
-  and only from the Trash. *Web.* In Trash, "Delete forever" replaces Delete for the selected
+  and only from the Trash. _Web._ In Trash, "Delete forever" replaces Delete for the selected
   conversations, a row and the open conversation (`#` too), and an "Empty trash" bar/menu item acts
   on the scope (one mailbox, or every mailbox). Both ask first, with the count, the scope and "This
   can't be undone."; no Undo toast; an open conversation that was deleted closes, list and counts
-  refresh, a large Trash shows progress. *API* (owner web session only, Origin-checked; no MCP tool or
+  refresh, a large Trash shows progress. _API_ (owner web session only, Origin-checked; no MCP tool or
   control-plane kind): `POST /api/mailboxes/:id/purge` with `threadIds` (their trashed messages),
   `messageIds` (refused with 409 `not_in_trash` unless every one is in the Trash) or `emptyTrash`,
-  and `GET /api/mailboxes/:id/purge/:operationId`. *Mailbox DO* (schema v14, `do/mailbox-purge.ts`):
+  and `GET /api/mailboxes/:id/purge/:operationId`. _Mailbox DO_ (schema v14, `do/mailbox-purge.ts`):
   an operation queues its message ids (`purge_queue`, `purge_operations`) and deletes in batches of
   250 — the first in the request, the rest from the alarm — re-checking `state = 'trash'` each time
   (a message restored meanwhile stays). Each batch removes, in one transaction, the message, its
@@ -101,18 +101,18 @@ package.
   when it drops the file or is purged after a discard. Not included: automatic emptying of the Trash
   after N days.
 
-- **Attachments when composing and forwarding (2026-11-16).** *Compose.* A paperclip, drag-and-drop
+- **Attachments when composing and forwarding (2026-11-16).** _Compose._ A paperclip, drag-and-drop
   onto the dialog and pasted files attach to the draft; chips show name, size, upload progress,
   errors and remove; a running total ("3 files · 4.2 MB of 17 MB"); Send waits while uploads are in
-  flight; a draft row in a conversation shows a paperclip. *Limits* (`src/lib/attachment-limits.ts`):
+  flight; a draft row in a conversation shows a paperclip. _Limits_ (`src/lib/attachment-limits.ts`):
   17 MiB per file and in total, 20 files — Cloudflare Email Sending caps the whole message at 25 MiB
-  after base64. *Storage.* Bytes go from the request straight to R2 under
+  after base64. _Storage._ Bytes go from the request straight to R2 under
   `drafts/<env>/<mailbox>/<draft>/<attachment>-<name>`; the mailbox DO keeps metadata only in a new
   `draft_attachments` table (schema v13). Owner-session routes: `POST|GET|DELETE
   /api/mailboxes/:id/drafts/:draftId/attachments[/:attachmentId]` (raw body, `?filename=`) and
   `POST …/attachments/from-message`. Names are sanitised (no path, no control characters, NFC,
   bounded), types reduced to `type/subtype`; downloads are always `attachment`, nosniff, sandboxed.
-  Agent (`mcp`) drafts never take files. *Send.* The frozen send intent lists the files (id, name,
+  Agent (`mcp`) drafts never take files. _Send._ The frozen send intent lists the files (id, name,
   type, size, sha256, R2 key, in order), so `payload_hash` covers them and adding or removing one
   makes an armed intent stale; a draft without files freezes `attachments: []` exactly as before, so
   existing hashes and approvals are unchanged. Confirm-send reads the files back from R2, checks each
@@ -120,39 +120,39 @@ package.
   changed file sends nothing and frees the attempt. The sent copy lists the files in the ordinary
   `attachments` table on the same R2 objects (download works like received mail) and the D1 index
   gets `has_attachments`. The web request-send now replaces a stale intent, so Send works again after
-  an edit. *Forward.* The original's files are offered checked and removable, attached by reference to
+  an edit. _Forward._ The original's files are offered checked and removable, attached by reference to
   its R2 objects (no bytes through the browser); inline images go as regular files and the dialog
-  says so. *Lifecycle.* Removing a file deletes its upload; sending hands the objects to the sent
+  says so. _Lifecycle._ Removing a file deletes its upload; sending hands the objects to the sent
   copy; discarding keeps them for 24 h so Undo restores the draft whole, then a mailbox alarm job
   deletes the uploads of a draft still discarded (forwarded originals are never deleted).
 
-- **Mail-client conventions in the web inbox (2026-11-16).** *Who.* Your own messages say
+- **Mail-client conventions in the web inbox (2026-11-16).** _Who._ Your own messages say
   "me" / the mailbox display name instead of the mailbox local part; mail stored before names
   were kept gets its sender name (and Reply-To) from its own raw headers in R2 the first time
   its conversation is opened — inbound rows of that thread only, newest 20, first 64 KB of each,
-  sanitised with `display-name.ts`, written once (`src/do/mailbox-web.ts`). *Reply.* Reply
+  sanitised with `display-name.ts`, written once (`src/do/mailbox-web.ts`). _Reply._ Reply
   answers the newest inbound message's Reply-To (else its sender); Reply all (button, menu, `a`)
   adds its other To/Cc minus every mailbox address and alias; one `Re:` / `Fwd:`, never doubled;
   Reply / Reply all / Forward / Mark as unread per message from its menu (`src/lib/reply.ts`).
-  *Lists.* Row checkboxes (hover, or tap the avatar), select all in view, shift-click ranges, a
+  _Lists._ Row checkboxes (hover, or tap the avatar), select all in view, shift-click ranges, a
   selection bar with archive / delete / move to inbox / read / unread; an "Unread" filter
   (`?unread=true`) and "Mark all as read" for the folder in scope; "load older" + infinite scroll
   that pages each mailbox by keyset cursor and merges them without ever placing older mail above
   newer unloaded mail (`src/lib/thread-paging.ts`); scroll position kept when coming back from a
   conversation, the open row kept in view; selecting text in a row no longer opens it;
-  full timestamp on hover. *Undo.* Archive, delete, move to inbox, mark unread, mark all read
+  full timestamp on hover. _Undo._ Archive, delete, move to inbox, mark unread, mark all read
   and discarding your own draft show a toast with Undo that replays exactly the messages that
-  changed; failed actions roll back and say so. *Browser.* "(3) Inbox — Reccado" tab title and an
-  unread dot on the favicon. *Search.* Empty results say where it searched and offer "Search all
-  mail in every mailbox"; `/` focuses search. *Compose.* Invalid addresses are named before
+  changed; failed actions roll back and say so. _Browser._ "(3) Inbox — Reccado" tab title and an
+  unread dot on the favicon. _Search._ Empty results say where it searched and offer "Search all
+  mail in every mailbox"; `/` focuses search. _Compose._ Invalid addresses are named before
   sending; empty subject/body asks first; ⌘/Ctrl+Enter sends; Esc/close keeps your changes as a
   draft (or asks when there is no recipient to save one for); discarding an unsaved message asks;
   "Message sent · View message" toast; a full-screen toggle (remembered for the session; phones
-  are always full screen). *Reading.* Remote images are blocked by default (`img-src 'self'
+  are always full screen). _Reading._ Remote images are blocked by default (`img-src 'self'
   data:`) with "Show images" / "Always from <sender>" (this browser), quoted history in HTML
   replies folded behind "···", a details expander (From, Reply-To, To, Cc, date, subject), and
-  Print. *Layout.* The mailbox column folds into a rail of mailbox dots (`[`), the list folds while
-  a conversation is open (`]`), "Read wider" folds both; remembered per browser. *Keyboard.* `a`,
+  Print. _Layout._ The mailbox column folds into a rail of mailbox dots (`[`), the list folds while
+  a conversation is open (`]`), "Read wider" folds both; remembered per browser. _Keyboard._ `a`,
   `c`, `/`, `x`, `?` (shortcuts sheet), Shift+I / Shift+U, list j/k/e/# when no conversation is
   open. Backend: mailbox DO schema v12 adds nullable `messages.reply_to_json` (stored at ingest);
   `GET …/threads` takes `cursor` and `unread=true`; new `POST /api/mailboxes/:id/bulk-actions`
@@ -161,7 +161,7 @@ package.
   `…/messages/:id/html?images=1` opts into remote content.
 
 - **DMARC aggregate reports kept out of the web inbox; read state you can see (2026-11-16).**
-  *Reports.* Inbound mail is classified at ingest (`src/lib/automated-mail.ts`) as
+  _Reports._ Inbound mail is classified at ingest (`src/lib/automated-mail.ts`) as
   `automated_kind = 'dmarc_report'` only on structural signals: the RFC 7489 subject
   (`Report Domain: … Submitter: … Report-ID: …`, any case/spacing) or that subject without the
   Report-ID plus a report file, or only `receiver!domain!begin!end[!id].{xml,xml.gz,gz,zip}`
@@ -174,7 +174,7 @@ package.
   Telegram notices are unchanged. Mailbox DO schema v11: nullable `messages.automated_kind`,
   partial covering indexes `idx_messages_web_counts` / `idx_messages_reports`, and a backfill of
   stored mail from subject/headers/attachment metadata (no R2 read) that also marks found reports
-  read. *Read state.* Unread rows are white with an 8px navy dot in a fixed slot and semibold ink
+  read. _Read state._ Unread rows are white with an 8px navy dot in a fixed slot and semibold ink
   sender/subject/time; read rows sit on a quiet grey (`--color-row-read`) in regular weight and
   secondary/muted text; the open row is a blue-grey with a wider mailbox stripe; collapsed messages
   in a thread and the mailbox column follow the same language. Opening a conversation and mark
@@ -183,18 +183,18 @@ package.
   viewport, so "More" is no longer clipped by the scrolling toolbar.
 
 - **Gmail-style mail client: conversation order, rich text, threads (2026-11-16).**
-  *Order.* Every folder lists conversations by their newest message outside the trash (Trash: the
+  _Order._ Every folder lists conversations by their newest message outside the trash (Trash: the
   newest trashed one), your own replies included, so replying moves a thread to the top; ties break
   on thread id, so merged multi-mailbox lists and search results are stable. `threads.last_message_at`
   only moves forward (a late or replayed older mail no longer pulls a thread down). An open
   conversation lands on its newest message: older read messages are one-line rows and a run of them
-  folds into "N older messages". *Reading.* Message HTML is served with `X-Frame-Options:
+  folds into "N older messages". _Reading._ Message HTML is served with `X-Frame-Options:
   SAMEORIGIN` (matching its CSP `frame-ancestors 'self'`) instead of the global `DENY` that
   conflicted with it; every other response, and `/approve`, `/login`, `/consent`, keep `DENY` /
   `frame-ancestors 'none'`. Links in mail get `target=_blank rel="noopener noreferrer"`, `cid:`
   inline images resolve to the message's own attachments, and a frame that cannot load falls back to
   the text part. Plain-text mail keeps line breaks, wraps long lines, links URLs/addresses (React
-  nodes, never HTML) and folds a trailing quoted reply behind "···". *Writing.* Compose is a
+  nodes, never HTML) and folds a trailing quoted reply behind "···". _Writing._ Compose is a
   dependency-free rich text editor (bold, italic, underline, links, lists, quote, clear formatting;
   ⌘B/I/U/K, ⌘⇧7/8/9, ⌘\\), with sanitised paste, autosave into one draft, replies that quote the
   original under an attribution line and set `parentMessageId`, and forwards with the original
@@ -202,7 +202,7 @@ package.
   (`src/lib/html-sanitize.ts`, HTMLRewriter allowlist: no scripts, handlers, images, iframes,
   external styles, `url()`/`javascript:`; max 1 MB) and derive `bodyText` from the clean HTML, so
   the multipart/alternative parts agree and the approval `payload_hash` covers the clean markup.
-  Text-only drafts, Telegram and MCP drafts are unchanged. *Threads.* Thread rows (`GET
+  Text-only drafts, Telegram and MCP drafts are unchanged. _Threads._ Thread rows (`GET
   /threads`, MCP `list_threads`) gain additive `participants` (senders oldest first, owner as
   `me`), `latest_to_json` and `latest_recipient_names_json`; `message_count` and `unread_count` are
   now computed per folder view (non-trash / trash) from the messages — `unread_count` was a counter
@@ -218,7 +218,7 @@ package.
   (automatic on first DO start, additive): nullable `messages.from_name` and
   `messages.recipient_names_json`, filled at ingest from the parsed From/To/Cc headers through one
   sanitiser (`src/lib/display-name.ts`: control/bidi/zero-width/tag characters stripped, 80 code
-  points max, a name that is the address or names a *different* address is dropped). Sent copies
+  points max, a name that is the address or names a _different_ address is dropped). Sent copies
   store the From phrase they went out with. No backfill: older rows keep the address-derived name.
   Exposed additively as `latest_from_name` on thread rows, `from_name`/`recipient_names_json` on
   message rows, and `from_name`/`latest_from_name` on MCP `list_threads`, `search_messages`,
@@ -264,7 +264,7 @@ package.
   `manage_domain`, `manage_routing`, `manage_template`, `manage_api_key`, `remove_suppression`,
   `restore`, `reconcile_stale`). Scopes: see the final permission model entry above. OTP/reset/magic-link mail is flagged at ingest and redacted
   without `mail:read:sensitive`; attachments and raw MIME are MCP resources.
-- **Approvals and passkeys.** *(Passkeys superseded 2026-11-14, see above.)* `telegram_actions` became `approvals`; sends and control-plane changes
+- **Approvals and passkeys.** _(Passkeys superseded 2026-11-14, see above.)_ `telegram_actions` became `approvals`; sends and control-plane changes
   requested over MCP are approved at `/approve/:id` with a passkey bound to the intent and payload
   hash (frozen snapshot, 10 min, single use, `intent_stale` on edit). MCP-origin drafts are sticky
   and only send with an HMAC approval proof; Telegram notifies but cannot approve them. Passkey
@@ -298,6 +298,16 @@ package.
 
 ### Changed
 
+- **Toolchain updated to the latest releases (2026-12-18).** TypeScript 7.1, Vite 8.4, Vitest 5.1
+  with `@cloudflare/vitest-plugin` 1.13 (the renamed `@cloudflare/vitest-pool-workers`;
+  `fsModuleCache: false` works around workerd's 32 MiB warm-module WebSocket cap,
+  workers-sdk#16349), Hono 5 (a thrown `Response` now arrives wrapped in `Error.cause` and is
+  unwrapped centrally), postal-mime 4.2, `better-auth`/`@better-auth/mcp`/`@better-auth/cimd`
+  1.7.30, `agents` 0.37.1, `@modelcontextprotocol/server` 2.6.0 (the `agents` peer pin allows it
+  via `pnpm.peerDependencyRules`), wrangler 4.176 and Node `>=22.19` (CI's floor moves to
+  22.19.0). `@cloudflare/vite-plugin`
+  stays on 1.72.3: v2 replaces `wrangler.jsonc` + `wrangler deploy` with `cloudflare.config.ts` +
+  `cf deploy`, a separate migration.
 - **Faster thread lists and searches on large mailboxes.** A list page no longer counts the messages
   of every conversation in the mailbox before sorting (about a third of the rows read per
   conversation); counts are computed for the page's rows. `GET /api/approvals` reads each pending
@@ -383,7 +393,7 @@ read/search/draft endpoint.
   live row), and a dead inbound or notification message would have written sender, recipient,
   subject and snippet. The payload is now `{ queue, attempts, summary }`, where `summary` is an
   allow-list of identifiers per known shape: event type, event id, provider message id and
-  recipient *domain* for email events; trace id, mailbox id, R2 key, hash and size for inbound;
+  recipient _domain_ for email events; trace id, mailbox id, R2 key, hash and size for inbound;
   mailbox, message and thread ids for notifications; key names only for anything unrecognised.
   Identifiers containing `@` are dropped. Existing `dlq.dead_letter` rows written before this
   change still hold the full body and should be purged by hand.
@@ -428,7 +438,7 @@ read/search/draft endpoint.
   was not affected.
 - **"Edit as my draft" keeps the HTML body and can no longer leave a duplicate.** The owner's copy
   of an agent's send now carries its HTML body (sanitised by the server like any owner HTML), and
-  the agent's request is denied *before* the copy is made: a failed deny makes no copy (the request
+  the agent's request is denied _before_ the copy is made: a failed deny makes no copy (the request
   stays waiting), a request already decided elsewhere gets none, and a failed copy after the deny
   leaves the agent's (now unapprovable) draft in Drafts and says so. The agent's attachments are
   not copied; the owner is told.
@@ -757,7 +767,7 @@ read/search/draft endpoint.
   learns that origin by observing a request that already cleared Cloudflare Access, and the
   webhook secret is an HMAC of the bot token, so no URL and no secret is ever configured by hand.
 - The bot adopts its chat on the first `/start` from an allowlisted user and stores it in D1
-  (`runtime_config`), first writer wins. `/start` now also answers *unauthorized* users with
+  (`runtime_config`), first writer wins. `/start` now also answers _unauthorized_ users with
   their own user id, so a first-time operator can learn the id they need for
   `TELEGRAM_ALLOWED_USER_IDS` instead of getting silence.
 - **MCP endpoint (`/mcp`) — read/search/draft only.** Access-authenticated (requires

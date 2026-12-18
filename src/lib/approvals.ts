@@ -46,14 +46,7 @@ const MCP_TTL_MS = 10 * 60 * 1000;
 const PROOF_TTL_MS = 60 * 1000;
 
 export type IntentStatusName =
-	| "pending"
-	| "approved"
-	| "sent"
-	| "denied"
-	| "expired"
-	| "stale"
-	| "executed"
-	| "failed";
+	"pending" | "approved" | "sent" | "denied" | "expired" | "stale" | "executed" | "failed";
 
 /**
  * `text` (default) is a short line, `pre` is long/verbatim content shown in a scrollable

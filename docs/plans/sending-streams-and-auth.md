@@ -87,7 +87,7 @@ CREATE TABLE domain_sending (
 ```
 
 > **Gap, noted 2026-09-01:** this table records whether a (domain × stream) can send,
-> but nothing about whether its *feedback channel* comes back. Those are different
+> but nothing about whether its _feedback channel_ comes back. Those are different
 > planes and they fail independently: Email Sending event subscriptions are per sending
 > domain, so a domain can be verified, aligned and sending happily while its bounces and
 > complaints are published to nobody — the state that looks healthiest and is worst,
@@ -185,9 +185,9 @@ reduces to guessing six digits with a short TTL, three attempts, and a WAF rule 
 `/api/auth/*`. Registration is closed: only an address already in the owner registry
 can complete an OTP; anyone else never receives a code.
 
-**Transactional API keys stay untouched.** The `rck_` system authenticates *machines
-against a mailbox's transactional API*, with quotas, template allowlists and recipient
-policy. Better Auth authenticates *the operator*. They are layers, not duplicates.
+**Transactional API keys stay untouched.** The `rck_` system authenticates _machines
+against a mailbox's transactional API_, with quotas, template allowlists and recipient
+policy. Better Auth authenticates _the operator_. They are layers, not duplicates.
 `@better-auth/api-key` does not enter.
 
 ### What ships
@@ -267,7 +267,7 @@ Decompose the ramp into three roles:
   before starting.
 - **Judge** — machine, and this is the part that looks irreducible and is not. On a
   dedicated subdomain that Reccado provisioned, the question that normally makes DMARC
-  judgement human — *are there other legitimate senders?* — has a known answer: no. So
+  judgement human — _are there other legitimate senders?_ — has a known answer: no. So
   the gates are computable: N days at the current policy, M messages observed, 100%
   aligned DKIM, zero aligned failures.
 - **Actuator** — writing DNS needs authority the worker does not have. **The irreducible
@@ -285,7 +285,7 @@ Decompose the ramp into three roles:
   > deviation from it.
   >
   > What changed in the reasoning: the original default leaned partly on the Worker
-  > being a bad place for a credential *because it parses untrusted MIME*. That argument
+  > being a bad place for a credential _because it parses untrusted MIME_. That argument
   > is weaker than it reads. A Worker is a V8 isolate, and input-driven RCE is the
   > threat that model is strongest against; the realistic compromise vectors are a
   > dependency or a logic bug that exposes the environment, and a separate provisioning

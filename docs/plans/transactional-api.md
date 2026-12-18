@@ -86,9 +86,9 @@ Initial request shape:
 
 ```json
 {
-  "template": "welcome",
-  "to": "user@example.com",
-  "variables": {}
+	"template": "welcome",
+	"to": "user@example.com",
+	"variables": {}
 }
 ```
 

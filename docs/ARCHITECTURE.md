@@ -105,19 +105,19 @@ Other components may request changes, cache summaries, or orchestrate work.
 
 ## Component Responsibilities and Data Ownership
 
-| Component | Responsibility | Owns |
-| --- | --- | --- |
-| TanStack Start UI | Inbox, compose, settings, admin screens | Client state only |
-| API Worker / Hono | Auth checks, API shape, DO routing | No durable mailbox data |
-| Email handler | Validate inbound, write MIME to R2, enqueue metadata | No parsed mail state |
-| Queue | Retryable ingest transport and DLQ | In-flight events only |
-| Mailbox Durable Object | Mailbox behavior, ingest, rules, outbox, realtime | Canonical mailbox state |
-| DO SQLite | Messages, threads, labels, read state, drafts, FTS, idempotency | Per-mailbox tables |
-| R2 | Raw MIME, attachments, imports, exports | Blob content |
-| D1 | Domains, aliases, mailbox registry, global summaries | Rebuildable indexes |
-| Workflows | Durable orchestration for long jobs | Saga progress only |
-| Access/OAuth | Identity and authorization envelope | Auth context |
-| Agents/MCP/RAG | Drafting, search tools, semantic layer | Tier B derived state |
+| Component              | Responsibility                                                  | Owns                    |
+| ---------------------- | --------------------------------------------------------------- | ----------------------- |
+| TanStack Start UI      | Inbox, compose, settings, admin screens                         | Client state only       |
+| API Worker / Hono      | Auth checks, API shape, DO routing                              | No durable mailbox data |
+| Email handler          | Validate inbound, write MIME to R2, enqueue metadata            | No parsed mail state    |
+| Queue                  | Retryable ingest transport and DLQ                              | In-flight events only   |
+| Mailbox Durable Object | Mailbox behavior, ingest, rules, outbox, realtime               | Canonical mailbox state |
+| DO SQLite              | Messages, threads, labels, read state, drafts, FTS, idempotency | Per-mailbox tables      |
+| R2                     | Raw MIME, attachments, imports, exports                         | Blob content            |
+| D1                     | Domains, aliases, mailbox registry, global summaries            | Rebuildable indexes     |
+| Workflows              | Durable orchestration for long jobs                             | Saga progress only      |
+| Access/OAuth           | Identity and authorization envelope                             | Auth context            |
+| Agents/MCP/RAG         | Drafting, search tools, semantic layer                          | Tier B derived state    |
 
 ## Inbound Email Flow
 

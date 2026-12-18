@@ -56,6 +56,7 @@ export async function handleLocalEmailSimulation(
 		raw: new Blob([rawBytes]).stream(),
 		headers,
 		rawSize: rawBytes.byteLength,
+		canBeForwarded: true,
 		setReject(reason: string) {
 			console.log("local.email.rejected", { to, reason });
 		},

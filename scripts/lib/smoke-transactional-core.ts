@@ -653,8 +653,7 @@ export function parseRoutingDestinations(result: unknown): RoutingDestination[] 
 }
 
 export type RoutingLookup =
-	| { ok: true; destinations: RoutingDestination[] }
-	| { ok: false; reason: string };
+	{ ok: true; destinations: RoutingDestination[] } | { ok: false; reason: string };
 
 /**
  * Decides whether waiting for a delivery event can mean anything for `--to`.

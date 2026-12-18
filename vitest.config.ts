@@ -1,4 +1,4 @@
-import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -11,7 +11,10 @@ export default defineConfig({
 		}),
 	],
 	test: {
-		pool: "@cloudflare/vitest-pool-workers",
+		// Vitest 5 warms transformed modules over the runner WebSocket; sending the
+		// whole module graph in one message exceeds workerd's 32 MiB cap on this
+		// suite (workers-sdk#16349), killing a runner mid-suite.
+		fsModuleCache: false,
 		// Agent worktrees live under .claude/worktrees/ and carry a full copy of the
 		// suite; without this a run in the main checkout picks all of them up too.
 		exclude: ["**/node_modules/**", "**/dist/**", ".claude/**"],

@@ -175,25 +175,25 @@ const api = new Hono<{ Bindings: Env }>();
 api.get("/api/health", (c) => c.json({ ok: true }));
 
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
-    const url = new URL(request.url);
-    if (url.pathname.startsWith("/api/")) {
-      return api.fetch(request, env, ctx);
-    }
-    return startHandler.fetch(request, env, ctx);
-  },
-  async email(message: ForwardableEmailMessage, env: Env, ctx: ExecutionContext) {
-    const { handleEmail } = await import("./cloudflare/email-handler");
-    return handleEmail(message, env, ctx);
-  },
-  async queue(batch: MessageBatch<InboundEmailQueueMessage>, env: Env, ctx: ExecutionContext) {
-    const { handleInboundQueue } = await import("./cloudflare/queue-consumer");
-    return handleInboundQueue(batch, env, ctx);
-  },
-  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    const { handleScheduled } = await import("./cloudflare/scheduled");
-    return handleScheduled(event, env, ctx);
-  },
+	async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+		const url = new URL(request.url);
+		if (url.pathname.startsWith("/api/")) {
+			return api.fetch(request, env, ctx);
+		}
+		return startHandler.fetch(request, env, ctx);
+	},
+	async email(message: ForwardableEmailMessage, env: Env, ctx: ExecutionContext) {
+		const { handleEmail } = await import("./cloudflare/email-handler");
+		return handleEmail(message, env, ctx);
+	},
+	async queue(batch: MessageBatch<InboundEmailQueueMessage>, env: Env, ctx: ExecutionContext) {
+		const { handleInboundQueue } = await import("./cloudflare/queue-consumer");
+		return handleInboundQueue(batch, env, ctx);
+	},
+	async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+		const { handleScheduled } = await import("./cloudflare/scheduled");
+		return handleScheduled(event, env, ctx);
+	},
 } satisfies ExportedHandler<Env, InboundEmailQueueMessage>;
 ```
 
@@ -201,10 +201,10 @@ Update `wrangler.jsonc`:
 
 ```jsonc
 {
-  "main": "src/server.ts",
-  "compatibility_date": "2026-06-30",
-  "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true }
+	"main": "src/server.ts",
+	"compatibility_date": "2026-06-30",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": { "enabled": true }
 }
 ```
 
@@ -263,14 +263,10 @@ Use environment-specific names. Examples below use `dev`.
 
 ```jsonc
 {
-  "durable_objects": {
-    "bindings": [
-      { "name": "MAILBOX_DO", "class_name": "MailboxDurableObject" }
-    ]
-  },
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["MailboxDurableObject"] }
-  ]
+	"durable_objects": {
+		"bindings": [{ "name": "MAILBOX_DO", "class_name": "MailboxDurableObject" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["MailboxDurableObject"] }]
 }
 ```
 
@@ -299,9 +295,7 @@ pnpm wrangler r2 bucket create inbox-mcp-raw-dev
 
 ```jsonc
 {
-  "r2_buckets": [
-    { "binding": "MAIL_OBJECTS", "bucket_name": "inbox-mcp-raw-dev" }
-  ]
+	"r2_buckets": [{ "binding": "MAIL_OBJECTS", "bucket_name": "inbox-mcp-raw-dev" }]
 }
 ```
 
@@ -331,20 +325,18 @@ pnpm wrangler queues create inbox-mcp-inbound-dlq-dev
 
 ```jsonc
 {
-  "queues": {
-    "producers": [
-      { "binding": "INBOUND_EMAIL_QUEUE", "queue": "inbox-mcp-inbound-dev" }
-    ],
-    "consumers": [
-      {
-        "queue": "inbox-mcp-inbound-dev",
-        "dead_letter_queue": "inbox-mcp-inbound-dlq-dev",
-        "max_batch_size": 5,
-        "max_batch_timeout": 2,
-        "max_retries": 3
-      }
-    ]
-  }
+	"queues": {
+		"producers": [{ "binding": "INBOUND_EMAIL_QUEUE", "queue": "inbox-mcp-inbound-dev" }],
+		"consumers": [
+			{
+				"queue": "inbox-mcp-inbound-dev",
+				"dead_letter_queue": "inbox-mcp-inbound-dlq-dev",
+				"max_batch_size": 5,
+				"max_batch_timeout": 2,
+				"max_retries": 3
+			}
+		]
+	}
 }
 ```
 
@@ -393,15 +385,12 @@ Outbound:
 
 ```jsonc
 {
-  "send_email": [
-    {
-      "name": "EMAIL",
-      "allowed_sender_addresses": [
-        "noreply@example.com",
-        "support@example.com"
-      ]
-    }
-  ]
+	"send_email": [
+		{
+			"name": "EMAIL",
+			"allowed_sender_addresses": ["noreply@example.com", "support@example.com"]
+		}
+	]
 }
 ```
 
@@ -441,9 +430,9 @@ Use Cron for global periodic jobs only: backup/export sweep, DLQ alert scan, sta
 
 ```jsonc
 {
-  "triggers": {
-    "crons": ["15 3 * * *"]
-  }
+	"triggers": {
+		"crons": ["15 3 * * *"]
+	}
 }
 ```
 
@@ -467,13 +456,13 @@ Future binding example:
 
 ```jsonc
 {
-  "workflows": [
-    {
-      "name": "inbox-mcp-backup-dev",
-      "binding": "BACKUP_WORKFLOW",
-      "class_name": "BackupWorkflow"
-    }
-  ]
+	"workflows": [
+		{
+			"name": "inbox-mcp-backup-dev",
+			"binding": "BACKUP_WORKFLOW",
+			"class_name": "BackupWorkflow"
+		}
+	]
 }
 ```
 
@@ -533,36 +522,36 @@ Queue message type: `email.received.v1`.
 
 ```ts
 export type InboundEmailQueueMessage = {
-  schemaVersion: 1;
-  eventType: "email.received.v1";
-  traceId: string;
-  enqueuedAt: string;
-  receivedAt: string;
+	schemaVersion: 1;
+	eventType: "email.received.v1";
+	traceId: string;
+	enqueuedAt: string;
+	receivedAt: string;
 
-  mailboxId: string;
-  domain: string;
-  recipient: string;
-  sender: string;
+	mailboxId: string;
+	domain: string;
+	recipient: string;
+	sender: string;
 
-  rawR2Key: string;
-  rawSha256: string;
-  rawSize: number;
+	rawR2Key: string;
+	rawSha256: string;
+	rawSize: number;
 
-  messageId: string | null;
-  headers: {
-    subject: string | null;
-    date: string | null;
-    inReplyTo: string | null;
-    references: string[];
-  };
+	messageId: string | null;
+	headers: {
+		subject: string | null;
+		date: string | null;
+		inReplyTo: string | null;
+		references: string[];
+	};
 
-  routing: {
-    ruleId: string | null;
-    action: "store" | "forward" | "reject";
-    matchedAlias: string;
-  };
+	routing: {
+		ruleId: string | null;
+		action: "store" | "forward" | "reject";
+		matchedAlias: string;
+	};
 
-  idempotencyKey: string;
+	idempotencyKey: string;
 };
 ```
 
@@ -890,12 +879,12 @@ Client to server:
 
 ```ts
 type ClientWsEnvelope = {
-  v: 1;
-  id: string;
-  type: "ping" | "subscribe" | "unsubscribe" | "mark_read" | "archive" | "request_snapshot";
-  mailboxId: string;
-  ts: string;
-  payload: unknown;
+	v: 1;
+	id: string;
+	type: "ping" | "subscribe" | "unsubscribe" | "mark_read" | "archive" | "request_snapshot";
+	mailboxId: string;
+	ts: string;
+	payload: unknown;
 };
 ```
 
@@ -903,23 +892,23 @@ Server to client:
 
 ```ts
 type ServerWsEnvelope = {
-  v: 1;
-  id?: string;
-  type:
-    | "hello"
-    | "pong"
-    | "mailbox.snapshot"
-    | "message.created"
-    | "message.updated"
-    | "thread.updated"
-    | "ingest.started"
-    | "ingest.failed"
-    | "draft.updated"
-    | "error";
-  mailboxId: string;
-  seq: number;
-  ts: string;
-  payload: unknown;
+	v: 1;
+	id?: string;
+	type:
+		| "hello"
+		| "pong"
+		| "mailbox.snapshot"
+		| "message.created"
+		| "message.updated"
+		| "thread.updated"
+		| "ingest.started"
+		| "ingest.failed"
+		| "draft.updated"
+		| "error";
+	mailboxId: string;
+	seq: number;
+	ts: string;
+	payload: unknown;
 };
 ```
 
@@ -1455,9 +1444,9 @@ Required poison message:
 
 ```json
 {
-  "schemaVersion": 999,
-  "eventType": "email.received.v999",
-  "traceId": "poison-test"
+	"schemaVersion": 999,
+	"eventType": "email.received.v999",
+	"traceId": "poison-test"
 }
 ```
 

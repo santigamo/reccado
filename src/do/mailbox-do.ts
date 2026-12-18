@@ -1279,7 +1279,7 @@ export async function confirmSendDraft(
 	const current = ctx.sql
 		.exec<SendDraft>("SELECT * FROM outbound_drafts WHERE id = ?", draftId)
 		.toArray()[0];
-	if (!current || current.status !== "pending_confirmation")
+	if (current?.status !== "pending_confirmation")
 		return { id: draftId, status: current?.status ?? "missing", sent: false, duplicate: true };
 	// Ownership only ever moves from the agent to the owner, but re-read it here
 	// anyway, with the content check, after the last await: an agent draft never

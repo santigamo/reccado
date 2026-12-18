@@ -94,13 +94,13 @@ of that — this is an explicit trade-off, not an oversight. It means:
   layer entirely. Scope Cloudflare API tokens narrowly and treat account-level access as
   equivalent to mailbox access.
 
-**One exception, and it is a sharp one.** The auth issuer *does* encrypt two things at the
+**One exception, and it is a sharp one.** The auth issuer _does_ encrypt two things at the
 application level, both with `BETTER_AUTH_SECRET`:
 
-| Encrypted with `BETTER_AUTH_SECRET` | Table | What its loss costs |
-|---|---|---|
-| The `jwt()` plugin's signing key | `jwks` | Every `/api/*` request answers `503 auth_unavailable` with "Failed to decrypt private key" |
-| Enrolled TOTP secrets | `twoFactor` | The authenticator is silently un-enrolled |
+| Encrypted with `BETTER_AUTH_SECRET` | Table       | What its loss costs                                                                        |
+| ----------------------------------- | ----------- | ------------------------------------------------------------------------------------------ |
+| The `jwt()` plugin's signing key    | `jwks`      | Every `/api/*` request answers `503 auth_unavailable` with "Failed to decrypt private key" |
+| Enrolled TOTP secrets               | `twoFactor` | The authenticator is silently un-enrolled                                                  |
 
 So **rotating `BETTER_AUTH_SECRET` is not the routine operation the word "rotate" suggests.** It
 does not merely sign out live sessions: it orphans the ciphertext above, and the damage does not
@@ -110,6 +110,7 @@ every authenticator. There is no way to recover the old TOTP secrets.
 
 `pnpm setup:auth` will not replace an existing secret for this reason; doing so requires
 `--rotate-secret` by name. See [docs/OPERATIONS.md](docs/OPERATIONS.md) for the recovery runbook.
+
 - There is currently no per-mailbox or per-message application-level encryption, no
   envelope-encryption scheme, and no support for bring-your-own-key. If your threat model
   requires protecting mail content from someone with Cloudflare account access, this product does
@@ -149,35 +150,36 @@ can call. Server-side human approval is reserved for the few actions that are ir
 exfiltrate data. Everything else applies directly, with a before-snapshot so `restore` can undo it.
 
 **Rationale and sources.**
-- *Narrow scopes, no omnibus `admin`.* The MCP authorization spec (2025-11-25) and its security
+
+- _Narrow scopes, no omnibus `admin`._ The MCP authorization spec (2025-11-25) and its security
   best practices call a catch-all scope an anti-pattern (a leaked or over-granted token gets
   everything) and define the `insufficient_scope` challenge for a call that needs more. We follow
   both: a call missing a scope gets HTTP 403 `insufficient_scope` naming the exact scope, and
   `tools/list` is filtered (the GitHub / Sentry MCP pattern).
-- *Human confirmation only where it matters.* Stripe's MCP server keeps human confirmation for a
+- _Human confirmation only where it matters._ Stripe's MCP server keeps human confirmation for a
   short list of irreversible actions rather than every write; approving everything trains the owner
   to click through. We require it for sends, secret issuance, suppression removal, domain changes
   and external forwarding.
-- *Why mail is the dangerous input.* Simon Willison's "lethal trifecta" (access to private data +
+- _Why mail is the dangerous input._ Simon Willison's "lethal trifecta" (access to private data +
   exposure to untrusted content + a way to exfiltrate) and OWASP LLM01 (prompt injection) describe
   an agent that reads inbound mail and can also send or forward. The approval list is exactly the
   set of exfiltration / irreversible actions; mail-reading scopes are separate and opt-in.
 
 - **Scopes** (`src/lib/mcp-scopes.ts`):
 
-  | Scope | Grants | Default consent |
-  |---|---|---|
-  | `mail:read` | list / search / read (sensitive content redacted) | yes |
+  | Scope                 | Grants                                                                              | Default consent   |
+  | --------------------- | ----------------------------------------------------------------------------------- | ----------------- |
+  | `mail:read`           | list / search / read (sensitive content redacted)                                   | yes               |
   | `mail:read:sensitive` | un-redacted OTP / reset / magic-link content, raw MIME and attachments of such mail | no, explicit tick |
-  | `mail:draft` | create / update / cancel drafts, read/unread, archive, trash | yes |
-  | `mail:send` | request a send (still needs approval) | no, explicit tick |
-  | `config:read` | `get_health`, `list_ops`, `list_config` | yes |
-  | `mailboxes:write` | create / update / disable mailboxes | no |
-  | `templates:write` | upsert / archive / sync templates | no |
-  | `routing:write` | aliases and routing rules | no, explicit tick |
-  | `domains:write` | add / provision / update / disable domains | no, explicit tick |
-  | `keys:write` | API keys; `reconcile_stale` | no, explicit tick |
-  | `suppressions:write` | remove a suppression | no |
+  | `mail:draft`          | create / update / cancel drafts, read/unread, archive, trash                        | yes               |
+  | `mail:send`           | request a send (still needs approval)                                               | no, explicit tick |
+  | `config:read`         | `get_health`, `list_ops`, `list_config`                                             | yes               |
+  | `mailboxes:write`     | create / update / disable mailboxes                                                 | no                |
+  | `templates:write`     | upsert / archive / sync templates                                                   | no                |
+  | `routing:write`       | aliases and routing rules                                                           | no, explicit tick |
+  | `domains:write`       | add / provision / update / disable domains                                          | no, explicit tick |
+  | `keys:write`          | API keys; `reconcile_stale`                                                         | no, explicit tick |
+  | `suppressions:write`  | remove a suppression                                                                | no                |
 
   The consent page strips any high-risk scope (`mail:send`, `mail:read:sensitive`, `keys:write`,
   `routing:write`, `domains:write`) the owner did not tick, server-side. A token with the retired
@@ -299,12 +301,12 @@ exfiltrate data. Everything else applies directly, with a before-snapshot so `re
   `frame-src 'self'` and `X-Frame-Options: DENY`; `/approve/*` and `/inbox*` (whose URL can carry
   `?approval=<id>`) also send `Referrer-Policy: no-referrer`. The one framable response is a
   message's HTML body (`SAMEORIGIN`, framed sandboxed by the inbox itself).
-- **Client registration.** *CIMD preferred:* the client's `client_id` is an https URL to a Client ID
+- **Client registration.** _CIMD preferred:_ the client's `client_id` is an https URL to a Client ID
   Metadata Document (spec 2025-11-25 SHOULD; the 2026-07-28 spec deprecates DCR). It is **on**
   (`MCP_CIMD_ENABLED=true`) and runs on a Workers-native guarded fetch transport (https only, no IP
   literals / local names / own zone, no redirects, size and timeout limits), a documented deviation
   because `@better-auth/cimd` wants DNS/address pinning Workers `fetch` cannot provide. First-seen
-  `client_id`s are logged to `ops_events`. *Open DCR stays as compatibility fallback:*
+  `client_id`s are logged to `ops_events`. _Open DCR stays as compatibility fallback:_
   `POST /api/auth/oauth2/register` accepts RFC 7591 requests **without a session**, so a stock
   client connects from just the server URL
   (`claude mcp add --transport http reccado https://<host>/mcp`). Registering grants nothing: no code
@@ -318,7 +320,7 @@ exfiltrate data. Everything else applies directly, with a before-snapshot so `re
   `mcp.client_registered` ops event; the first consent of a client raises a Telegram notice. The
   consent page shows client name, redirect host and a "Cliente nuevo" note.
   `pnpm operator mcp register` remains as an optional pre-registration fallback.
-- **Revoking a client.** The owner opens `/settings/agent-access` → *Connected agents* and revokes, or
+- **Revoking a client.** The owner opens `/settings/agent-access` → _Connected agents_ and revokes, or
   runs `pnpm operator mcp revoke <client_id>`: access tokens, refresh tokens, consent and
   registration are deleted. Access JWTs already issued stay valid until they expire (≤ 3600 s), so
   revocation is not instant.
@@ -389,7 +391,7 @@ outside the `/api/*` session perimeter and authenticates via the API key `Bearer
   never accepted from a query string.
 - `Idempotency-Key` (max 255 chars) is mandatory; the same key + same payload hash returns the
   original result, and the same key + different payload returns `409`. The request row is reserved
-  atomically (with quota charged) at status `pending` *before* the provider call.
+  atomically (with quota charged) at status `pending` _before_ the provider call.
 - Provider failures are classified into `permanent_failure` (definitely not delivered) or `unknown`
   (ambiguous). `unknown` is never auto-retried. Raw provider error messages are **never** stored or
   logged — only stable error categories.

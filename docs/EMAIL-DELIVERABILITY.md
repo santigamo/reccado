@@ -18,13 +18,13 @@ This page is the recommended baseline for self-hosters wiring a real domain.
 
 Example for `example.com`:
 
-| Use | Recommendation | Why |
-| --- | --- | --- |
-| Product/site | `example.com` | Keep the apex clean for your brand and core DNS. |
-| Human inbound mail | `inbox@example.com`, `support@example.com` | Stable addresses people reply to. |
-| Transactional outbound | `tx.example.com` or `mail.example.com` | Isolates receipts, login mail, and product notifications from marketing risk. |
-| Marketing / newsletters | `news.example.com` | Lets you pause or damage-control this stream without hurting transactional mail. |
-| Experiments / bulk / cold traffic | `lab.example.com` or another disposable subdomain | Keeps risky tests away from your brand and core sender reputation. |
+| Use                               | Recommendation                                    | Why                                                                              |
+| --------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Product/site                      | `example.com`                                     | Keep the apex clean for your brand and core DNS.                                 |
+| Human inbound mail                | `inbox@example.com`, `support@example.com`        | Stable addresses people reply to.                                                |
+| Transactional outbound            | `tx.example.com` or `mail.example.com`            | Isolates receipts, login mail, and product notifications from marketing risk.    |
+| Marketing / newsletters           | `news.example.com`                                | Lets you pause or damage-control this stream without hurting transactional mail. |
+| Experiments / bulk / cold traffic | `lab.example.com` or another disposable subdomain | Keeps risky tests away from your brand and core sender reputation.               |
 
 The exact labels do not matter. The separation does.
 
@@ -71,7 +71,7 @@ The script enables Cloudflare Email Sending for the sending subdomain, writes
 `MAIL_SENDING_DOMAINS` union into `wrangler.generated.<env>.json`, adds the sender to
 `send_email[].allowed_sender_addresses` only with `--restrict-senders` (or an existing list), and upserts SPF (always) and DMARC (per the ramp) when
 `CLOUDFLARE_API_TOKEN` has DNS edit access — the two records it keeps under its own control. That
-token only needs **Zone · DNS · Edit** (plus **Zone · Read** to resolve the zone); it does *not*
+token only needs **Zone · DNS · Edit** (plus **Zone · Read** to resolve the zone); it does _not_
 need account or Email Sending scope, because the `wrangler email sending` calls authenticate with
 your `wrangler login` session, not the token — the script strips the token from wrangler's env so
 the two never collide.
@@ -119,7 +119,7 @@ Everything else is identical to a subdomain (SPF/DKIM/MX on `cf-bounce.example.c
 SaaS, and any subdomain without its own record. So for the apex:
 
 - `--dmarc-policy` is **required**; there is no default.
-- The current apex record is resolved and printed next to the planned one *before* Email Sending is
+- The current apex record is resolved and printed next to the planned one _before_ Email Sending is
   enabled (enabling it auto-creates `v=DMARC1; p=reject;`), and a `rua` the new record would drop is
   called out — pass `--dmarc-rua` to keep reports flowing.
 - The Worker's own DMARC ramp (`src/lib/dns-gate.ts`) still never acts on an apex; this is a human

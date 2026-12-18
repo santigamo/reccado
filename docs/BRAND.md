@@ -3,10 +3,10 @@
 The visual identity for Reccado. Use this when creating any asset (banners, social cards,
 favicons, slides) so everything stays consistent.
 
-The concept: Reccado is a *self-hosted, edge-native email inbox on Cloudflare* — receive, store,
+The concept: Reccado is a _self-hosted, edge-native email inbox on Cloudflare_ — receive, store,
 thread and reply to mail from your own domains, running entirely on Cloudflare (Workers, Durable
-Objects, R2, D1, Queues), with an optional MCP layer so AI agents can read, triage and draft mail. The name is the Spanish and Portuguese *recado* ("a message left
-for someone") with the family's doubled-consonant twist (·cc) — you leave a *recado* and your
+Objects, R2, D1, Queues), with an optional MCP layer so AI agents can read, triage and draft mail. The name is the Spanish and Portuguese _recado_ ("a message left
+for someone") with the family's doubled-consonant twist (·cc) — you leave a _recado_ and your
 agent handles it. The identity is **premium glassmorphism** — translucent **stacked glass
 envelopes** (messages arriving, queued and handled at the edge) in a Cloudflare amber→orange
 iridescent gradient, glowing on a deep dark surface. Dark-mode-first, modern, fancy. It shares the
@@ -37,16 +37,16 @@ green palette for Cloudflare orange.
 Built on the **Cloudflare-orange family** (Reccado runs entirely on Cloudflare), pushed into a
 vibrant **amber→orange→ember iridescent** range for the glass, on near-black surfaces.
 
-| Token | Hex | Use |
-|---|---|---|
-| **Reccado Orange** (primary) | `#F38020` | Brand anchor: accents, links/CTAs, the `PRs welcome` badge |
-| **Glow Amber** (bright) | `#FBAD41` | Glass highlights, the brightest gradient stop |
-| **Ember** (secondary) | `#E2400F` | The deep, warm end of the glass gradient |
-| **Iridescence** | gold/rose hints | Emergent refraction in the glass — don't force a fixed hex |
-| **Charcoal** (surface) | `#0C0A09` | Primary dark surface / background (warm near-black) |
-| **Slate-dark** (raised) | `#161310` | Cards, the favicon squircle |
-| **White** | `#FFFFFF` | Wordmark and text on dark |
-| **Paper** | `#FAF7F4` | Rare light-context surface |
+| Token                        | Hex             | Use                                                        |
+| ---------------------------- | --------------- | ---------------------------------------------------------- |
+| **Reccado Orange** (primary) | `#F38020`       | Brand anchor: accents, links/CTAs, the `PRs welcome` badge |
+| **Glow Amber** (bright)      | `#FBAD41`       | Glass highlights, the brightest gradient stop              |
+| **Ember** (secondary)        | `#E2400F`       | The deep, warm end of the glass gradient                   |
+| **Iridescence**              | gold/rose hints | Emergent refraction in the glass — don't force a fixed hex |
+| **Charcoal** (surface)       | `#0C0A09`       | Primary dark surface / background (warm near-black)        |
+| **Slate-dark** (raised)      | `#161310`       | Cards, the favicon squircle                                |
+| **White**                    | `#FFFFFF`       | Wordmark and text on dark                                  |
+| **Paper**                    | `#FAF7F4`       | Rare light-context surface                                 |
 
 **Material — glass**: translucency, layered depth, soft inner glow, subtle reflections and a
 warm orange halo. Surfaces are **dark by default**; the glass and glow provide the color.
@@ -61,7 +61,7 @@ Open-source (SIL OFL) fonts only — assets should be reproducible by anyone.
 
 ## Motif & principles
 
-- **Stacked glass envelopes** *(logomark)* — translucent letters / envelopes stacked with depth =
+- **Stacked glass envelopes** _(logomark)_ — translucent letters / envelopes stacked with depth =
   mail received, queued and delivered. The core shape; the favicon is its flat, simplified form.
 - **Glow** — a soft orange halo behind the glass on the dark surface.
 
@@ -132,10 +132,10 @@ sips -c 1500 1500 logo.png --out icon.png      # drop baked text, square
 
 ## Asset inventory
 
-| Asset | Path | Use |
-|---|---|---|
-| **Hero banner** | `assets/banner.jpg` | README header, 1440×617 (21:9), dark glass |
-| **Logomark / avatar** | `assets/avatar.png` | 512×512 glass stacked-envelopes — logo & GitHub/social avatar |
-| **Favicon** | `public/favicon.svg` · `public/favicon.ico` · `public/logo192.png` · `public/logo512.png` | Flat simplified envelope (legible small) |
+| Asset                 | Path                                                                                      | Use                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| **Hero banner**       | `assets/banner.jpg`                                                                       | README header, 1440×617 (21:9), dark glass                    |
+| **Logomark / avatar** | `assets/avatar.png`                                                                       | 512×512 glass stacked-envelopes — logo & GitHub/social avatar |
+| **Favicon**           | `public/favicon.svg` · `public/favicon.ico` · `public/logo192.png` · `public/logo512.png` | Flat simplified envelope (legible small)                      |
 
 _Full-resolution sources are kept outside the repo; regenerate from the recipe above when needed._

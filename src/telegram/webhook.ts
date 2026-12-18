@@ -663,8 +663,7 @@ async function handleCallbackQuery(
 
 	const action = await getApproval(env.INDEX_DB, token);
 	if (
-		!action ||
-		action.origin !== "telegram" ||
+		action?.origin !== "telegram" ||
 		action.kind !== "confirm_send" ||
 		!action.mailbox_id ||
 		!action.draft_id ||
