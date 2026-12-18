@@ -419,12 +419,12 @@ Sending, and Access end-to-end in one call. Readiness is still an operator check
 #### Deploy order for the MCP v2 release
 
 Apply remote D1 migrations **before** `pnpm run deploy:dev`: `0021` (Better Auth 1.7.20 account
-table; login breaks if the new code runs without it), `0022` (approvals), `0024`–`0030` (passkey table (now unused),
+table; login breaks if the new code runs without it), `0022` (approvals), `0024`–`0031` (passkey table (now unused),
 outbound audit, approval metadata, intent payload, pending-intent uniqueness, `0029` delegated-client
-policies + `approvals.approved_via`/`auto_refused`, `0030` drops `mcp_client_policies`; there is no
-`0023`). **`0029` is already applied on the live dev database; apply `0030` before deploying** (the
-final-model code no longer reads `mcp_client_policies`, and `0030` removes it; the `approvals`
-columns from `0029` stay). `pnpm run d1:migrate:dev` applies whatever is pending. Then:
+policies + `approvals.approved_via`/`auto_refused`, `0030` drops `mcp_client_policies`, `0031`
+offline access scope), `0032` (`mcp_tasks` durable approval tasks) and `0033` (`delivery_events`
+provider lifecycle projection for MCP `send.delivery` events); there is no `0023`.
+`pnpm run d1:migrate:dev` applies whatever is pending. Then:
 
 - Existing MCP tokens carry the retired `admin` scope (or lack the new ones) and match no tool:
   reconnect and re-consent with the new scopes.
@@ -828,7 +828,17 @@ Intents expire after 1 hour, are single use, and are kept as status rows for 30 
 live pending intents are allowed per token subject. An `intent_stale` result means the draft
 changed after the request: ask for a new send. Operations are one per call; there are no batches.
 There is no passkey step: approval is as strong as the owner web session or the client's
-user-submitted form decision.
+user-submitted form decision. Modern clients declaring the Tasks extension (`0032`) can receive
+approval-gated calls as durable tasks (`tasks/get` polls/reconciles, `tasks/update` submits the
+decision, `tasks/cancel` withdraws a pending approval; secret-revealing API-key kinds stay web-only).
+Clients declaring the Events extension can subscribe with `events/poll` / `events/stream` to
+`mail.received` (metadata-only inbound mail), `approval.updated` (intent states) and `send.delivery`
+(provider lifecycle events projected into `delivery_events` by the email-events consumer). Both
+extensions validate scope and ownership per request. The structured message resource
+`reccado://mailboxes/{mailboxId}/messages/{messageId}` uses the same redaction/audit as
+`read_message`; raw MIME and attachments remain resource templates with private cache hints.
+`manage_template sync` and `read_thread` emit progress notifications when a progress token is
+supplied, and `/mcp` publishes server instructions describing the flows.
 
 **Direct changes, restore and reconcile.** Every other write — templates, `api_key_templates`
 (a key's allow-list, edited in place), `api_key_revoke`, mailbox kinds, internal aliases/rules,

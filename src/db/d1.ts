@@ -1252,6 +1252,38 @@ export async function updateTransactionalRequestDeliveryProjection(
 		.run();
 }
 
+/** Idempotent D1 projection of Email Sending lifecycle events (keyed by provider event id). */
+export async function insertDeliveryEvent(
+	db: D1Database,
+	row: {
+		eventId: string;
+		mailboxId: string;
+		providerMessageId: string;
+		eventType: string;
+		deliveryStatus: string;
+		recipient: string;
+		occurredAt: string;
+	},
+): Promise<void> {
+	await db
+		.prepare(
+			`INSERT OR IGNORE INTO delivery_events
+       (event_id, mailbox_id, provider_message_id, event_type, delivery_status, recipient, occurred_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		)
+		.bind(
+			row.eventId,
+			row.mailboxId,
+			row.providerMessageId,
+			row.eventType,
+			row.deliveryStatus,
+			row.recipient,
+			row.occurredAt,
+			nowIso(),
+		)
+		.run();
+}
+
 /**
  * Upserts a suppression projection to D1 (best-effort, non-authoritative mirror).
  */

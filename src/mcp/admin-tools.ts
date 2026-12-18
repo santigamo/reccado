@@ -8,13 +8,14 @@ import { RESTORE_SCOPES, TOOL_SCOPES } from "../lib/mcp-scopes";
 import { notifyIntentCreated } from "../telegram/notify";
 import { mcpToolError, mcpToolResultJson } from "./errors";
 import { type IntentFlow, intentResponse, resolveIntentRetry } from "./intent-flow";
+import { reportProgress } from "./progress";
+import { stripSecrets } from "./redact";
 import { assertScope, scopeFilteredServer } from "./scopes";
 import { fetchTemplateSource } from "./template-source";
 import type { McpSendAuth } from "./types";
 
 const RATE_LIMIT = 10;
 const rates = new Map<string, number>();
-const SECRET_KEY = /secret|token|plaintext/i;
 
 type Action = {
 	kind: string;
@@ -260,18 +261,6 @@ const ANNOTATIONS = {
 const ERRORS =
 	/^(insufficient_scope: [a-z:]+|refused: [a-z_]+|rate_limited|too_many_pending_approvals|not_found|invalid_request_state|intent_stale|validation_error|tool_unavailable|invalid_origin)/;
 
-/** Drop anything that looks like a secret before the agent sees it. */
-export function stripSecrets(value: unknown): unknown {
-	if (Array.isArray(value)) return value.map(stripSecrets);
-	if (value && typeof value === "object")
-		return Object.fromEntries(
-			Object.entries(value)
-				.filter(([k]) => !SECRET_KEY.test(k))
-				.map(([k, v]) => [k, stripSecrets(v)]),
-		);
-	return value;
-}
-
 class ToolFailure extends Error {}
 
 /** Per-minute buckets are keyed by the minute; drop the ones that can no longer be hit. */
@@ -390,7 +379,10 @@ async function runIntent(
 			transform,
 		});
 	}
+	const slowSync = tool === "manage_template" && params.action === "sync" && Boolean(ctx);
+	if (slowSync) await reportProgress(ctx, 10, 100, "Preparando plantillas…");
 	const { kind, payload } = await resolve();
+	if (slowSync) await reportProgress(ctx, 60, 100, "Aplicando plantillas…");
 	let created: Awaited<ReturnType<typeof requestControlPlaneChange>>;
 	try {
 		created = await requestControlPlaneChange(env, auth, kind, payload, {
@@ -419,6 +411,7 @@ async function runIntent(
 	audit.intentId = created.id;
 	if (created.applied) {
 		// Direct change: already executed as the owner; secrets were stripped by the kind's `redact`.
+		if (slowSync) await reportProgress(ctx, 100, 100, "Plantillas sincronizadas");
 		const { status, result, errorCode, snapshotIds } = created.applied;
 		return mcpToolResultJson(
 			transform(
@@ -429,6 +422,7 @@ async function runIntent(
 		);
 	}
 	await notifyIntentCreated(env, created.id).catch(() => undefined);
+	if (slowSync) await reportProgress(ctx, 100, 100, "Solicitud lista");
 	return intentResponse(env, flow, ctx, {
 		intentId: created.id,
 		expiresAt: created.expiresAt,

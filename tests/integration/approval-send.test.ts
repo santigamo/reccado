@@ -38,9 +38,11 @@ import migrationAudit from "../../migrations/d1/0025_outbound_audit.sql?raw";
 import migrationApprovalMeta from "../../migrations/d1/0026_approval_metadata.sql?raw";
 import migrationIntentPayload from "../../migrations/d1/0027_intent_payload.sql?raw";
 import migrationPendingUnique from "../../migrations/d1/0028_approval_pending_unique.sql?raw";
+import migrationTasks from "../../migrations/d1/0032_mcp_tasks.sql?raw";
 import { McpServer, createMcpHandler, type ServerContext } from "@modelcontextprotocol/server";
 import { registerSendTool } from "../../src/mcp/send-tool";
 import { approvalFormMessage, makeIntentCodec } from "../../src/mcp/intent-flow";
+import { createMcpTasks } from "../../src/mcp/tasks";
 import * as notification from "../../src/telegram/notify";
 import { vi } from "vitest";
 import { applyMigrations } from "../helpers/migrations";
@@ -69,6 +71,7 @@ beforeAll(async () => {
 		migrationApprovalMeta,
 		migrationIntentPayload,
 		migrationPendingUnique,
+		migrationTasks,
 	);
 	await db
 		.prepare(
@@ -313,7 +316,7 @@ async function mcpDraft(bodyText: string) {
 	return { mailboxId, draftId: id, payloadHash: frozen.payload_hash ?? "", stub };
 }
 
-async function wireSendFixture(email: string, bodyText: string) {
+async function wireSendFixture(email: string, bodyText: string, options: { tasks?: boolean } = {}) {
 	const owner = await registerOwner(email);
 	const draft = await mcpDraft(bodyText);
 	await db
@@ -331,24 +334,28 @@ async function wireSendFixture(email: string, bodyText: string) {
 	const codec = await makeIntentCodec(TEST_SECRET, owner.userId);
 	const handler = createMcpHandler(
 		(context) => {
+			const taskSetup = options.tasks ? createMcpTasks(env as Env, auth) : undefined;
 			const server = new McpServer(
 				{ name: "test", version: "1" },
-				{ requestState: { verify: codec.verify } },
+				{
+					requestState: { verify: codec.verify },
+					...(taskSetup ? { extensions: [taskSetup.extension] } : {}),
+				},
 			);
 			registerSendTool(server, env as Env, auth, "http://localhost", {
 				era: context.era,
 				codec,
+				...(taskSetup ? { tasks: taskSetup.runtime } : {}),
 			});
 			return server;
 		},
 		{ legacy: "stateless" },
 	);
-	const callSend = async (
-		options: {
-			arguments?: Record<string, unknown>;
-			params?: Record<string, unknown>;
-			capabilities?: Record<string, unknown>;
-		} = {},
+	const callRpc = async (
+		method: string,
+		params: Record<string, unknown>,
+		capabilities: Record<string, unknown>,
+		name?: string,
 	) => {
 		const response = await handler.fetch(
 			new Request("http://localhost/mcp", {
@@ -357,37 +364,59 @@ async function wireSendFixture(email: string, bodyText: string) {
 					"content-type": "application/json",
 					accept: "application/json, text/event-stream",
 					"mcp-protocol-version": "2026-07-28",
-					"mcp-method": "tools/call",
-					"mcp-name": "send",
+					"mcp-method": method,
+					...(name ? { "mcp-name": name } : {}),
 				},
 				body: JSON.stringify({
 					jsonrpc: "2.0",
 					id: 1,
-					method: "tools/call",
+					method,
 					params: {
-						name: "send",
-						arguments: {
-							mailboxId: draft.mailboxId,
-							draftId: draft.draftId,
-							...options.arguments,
-						},
-						...options.params,
+						...params,
 						_meta: {
 							"io.modelcontextprotocol/protocolVersion": "2026-07-28",
-							"io.modelcontextprotocol/clientCapabilities": options.capabilities ?? {
-								elicitation: { form: {} },
-							},
+							"io.modelcontextprotocol/clientCapabilities": capabilities,
 						},
 					},
 				}),
 			}),
 		);
-		expect(response.status, await response.clone().text()).toBe(200);
 		const text = await response.text();
+		if (response.status !== 200)
+			return { error: { code: response.status, message: text } } as {
+				result?: Record<string, unknown>;
+				error?: unknown;
+			};
 		const data = text.startsWith("event:") ? text.match(/^data: (.+)$/m)?.[1] : text;
 		return JSON.parse(data ?? "") as { result?: Record<string, unknown>; error?: unknown };
 	};
-	return { owner, draft, auth, codec, callSend };
+	const callSend = async (
+		options: {
+			arguments?: Record<string, unknown>;
+			params?: Record<string, unknown>;
+			capabilities?: Record<string, unknown>;
+		} = {},
+	) =>
+		callRpc(
+			"tools/call",
+			{
+				name: "send",
+				arguments: {
+					mailboxId: draft.mailboxId,
+					draftId: draft.draftId,
+					...options.arguments,
+				},
+				...options.params,
+			},
+			options.capabilities ?? { elicitation: { form: {} } },
+			"send",
+		);
+	const callTask = async (
+		method: "tasks/get" | "tasks/update" | "tasks/cancel",
+		params: Record<string, unknown>,
+		capabilities: Record<string, unknown>,
+	) => callRpc(method, params, capabilities, String(params.taskId ?? ""));
+	return { owner, draft, auth, codec, callSend, callTask };
 }
 
 async function messageCount(stub: DurableObjectStub): Promise<number> {
@@ -887,6 +916,182 @@ describe("mcp send approval", () => {
 			.first();
 		expect(row).toEqual({ decision: null, consumed_at: null });
 		expect(await messageCount(bound.draft.stub)).toBe(0);
+	});
+
+	it("runs an approval as a durable task over the modern wire", async () => {
+		const fixture = await wireSendFixture("mcp-task-owner@example.com", "task body", {
+			tasks: true,
+		});
+		const capabilities = {
+			extensions: { "io.modelcontextprotocol/tasks": {} },
+			elicitation: { form: {} },
+		};
+		const first = await fixture.callSend({ capabilities });
+		expect(first.error).toBeUndefined();
+		const handle = first.result as { resultType?: string; taskId?: string };
+		expect(handle.resultType).toBe("task");
+		expect(typeof handle.taskId).toBe("string");
+		const taskId = handle.taskId!;
+		const got = await fixture.callTask("tasks/get", { taskId }, capabilities);
+		expect(got.error).toBeUndefined();
+		const detailed = got.result as {
+			status?: string;
+			inputRequests?: { approval?: { params?: { mode?: string; message?: string } } };
+		};
+		expect(detailed.status).toBe("input_required");
+		expect(detailed.inputRequests?.approval?.params?.mode).toBe("form");
+		expect(detailed.inputRequests?.approval?.params?.message).toContain("task body");
+		const row = await db
+			.prepare("SELECT token FROM approvals WHERE draft_id = ? ORDER BY created_at DESC LIMIT 1")
+			.bind(fixture.draft.draftId)
+			.first<{ token: string }>();
+		expect(row?.token).toBeTruthy();
+		const shared = env as Env;
+		const oldSecret = shared.BETTER_AUTH_SECRET;
+		shared.BETTER_AUTH_SECRET = TEST_SECRET;
+		try {
+			const update = await fixture.callTask(
+				"tasks/update",
+				{
+					taskId,
+					inputResponses: {
+						approval: { action: "accept", content: { decision: "approve" } },
+					},
+				},
+				capabilities,
+			);
+			expect(update.error).toBeUndefined();
+			const done = await fixture.callTask("tasks/get", { taskId }, capabilities);
+			expect(done.error).toBeUndefined();
+			const completed = done.result as { status?: string; result?: Record<string, unknown> };
+			expect(completed.status).toBe("completed");
+			expect(completed.result?.structuredContent).toMatchObject({
+				status: "sent",
+				intentId: row!.token,
+			});
+		} finally {
+			shared.BETTER_AUTH_SECRET = oldSecret;
+		}
+		expect(await messageCount(fixture.draft.stub)).toBe(1);
+		expect(await sentRows(fixture.draft.draftId)).toHaveLength(1);
+	});
+
+	it("supports URL-mode approval tasks, hides them from other principals, and reconciles web approval", async () => {
+		const fixture = await wireSendFixture("mcp-task-url@example.com", "url task", {
+			tasks: true,
+		});
+		const capabilities = {
+			extensions: { "io.modelcontextprotocol/tasks": {} },
+			elicitation: { url: {} },
+		};
+		const first = await fixture.callSend({ capabilities });
+		const taskId = (first.result as { taskId?: string }).taskId!;
+		const got = await fixture.callTask("tasks/get", { taskId }, capabilities);
+		const detailed = got.result as {
+			status?: string;
+			inputRequests?: { approval?: { params?: { mode?: string; url?: string } } };
+		};
+		expect(detailed.status).toBe("input_required");
+		expect(detailed.inputRequests?.approval?.params?.mode).toBe("url");
+		expect(detailed.inputRequests?.approval?.params?.url).toContain("/approve/");
+
+		const other = await wireSendFixture("mcp-task-other@example.com", "other task", {
+			tasks: true,
+		});
+		const foreign = await other.callTask("tasks/get", { taskId }, capabilities);
+		expect(foreign.error).toBeDefined();
+		expect(JSON.stringify(foreign.error)).toContain("Task not found");
+
+		const acknowledged = await fixture.callTask(
+			"tasks/update",
+			{ taskId, inputResponses: { approval: { action: "accept" } } },
+			capabilities,
+		);
+		expect(acknowledged.error).toBeUndefined();
+		const working = await fixture.callTask("tasks/get", { taskId }, capabilities);
+		expect((working.result as { status?: string }).status).toBe("working");
+
+		const row = await db
+			.prepare("SELECT token FROM approvals WHERE draft_id = ? ORDER BY created_at DESC LIMIT 1")
+			.bind(fixture.draft.draftId)
+			.first<{ token: string }>();
+		const shared = env as Env;
+		const oldSecret = shared.BETTER_AUTH_SECRET;
+		shared.BETTER_AUTH_SECRET = TEST_SECRET;
+		try {
+			expect(
+				(await webApprove(shared, { userId: fixture.owner.userId }, { id: row!.token })).status,
+			).toBe("sent");
+		} finally {
+			shared.BETTER_AUTH_SECRET = oldSecret;
+		}
+		const done = await fixture.callTask("tasks/get", { taskId }, capabilities);
+		const completed = done.result as { status?: string; result?: Record<string, unknown> };
+		expect(completed.status).toBe("completed");
+		expect(completed.result?.structuredContent).toMatchObject({
+			status: "sent",
+			intentId: row!.token,
+		});
+		expect(await messageCount(fixture.draft.stub)).toBe(1);
+	});
+
+	it("cancels a pending approval task safely without sending", async () => {
+		const fixture = await wireSendFixture("mcp-task-cancel@example.com", "cancel task", {
+			tasks: true,
+		});
+		const capabilities = {
+			extensions: { "io.modelcontextprotocol/tasks": {} },
+			elicitation: { form: {} },
+		};
+		const first = await fixture.callSend({ capabilities });
+		const handle = first.result as { taskId?: string };
+		const taskId = handle.taskId!;
+		const cancelled = await fixture.callTask("tasks/cancel", { taskId }, capabilities);
+		expect(cancelled.error).toBeUndefined();
+		const done = await fixture.callTask("tasks/get", { taskId }, capabilities);
+		expect((done.result as { status?: string }).status).toBe("cancelled");
+		const row = await db
+			.prepare(
+				"SELECT decision, consumed_at FROM approvals WHERE draft_id = ? ORDER BY created_at DESC LIMIT 1",
+			)
+			.bind(fixture.draft.draftId)
+			.first();
+		expect(row).toMatchObject({ decision: "denied" });
+		expect(await messageCount(fixture.draft.stub)).toBe(0);
+	});
+
+	it("reconciles a task when the owner approves it externally on the web", async () => {
+		const fixture = await wireSendFixture("mcp-task-web@example.com", "web task", {
+			tasks: true,
+		});
+		const capabilities = {
+			extensions: { "io.modelcontextprotocol/tasks": {} },
+			elicitation: { form: {} },
+		};
+		const first = await fixture.callSend({ capabilities });
+		const taskId = (first.result as { taskId?: string }).taskId!;
+		const row = await db
+			.prepare("SELECT token FROM approvals WHERE draft_id = ? ORDER BY created_at DESC LIMIT 1")
+			.bind(fixture.draft.draftId)
+			.first<{ token: string }>();
+		const shared = env as Env;
+		const oldSecret = shared.BETTER_AUTH_SECRET;
+		shared.BETTER_AUTH_SECRET = TEST_SECRET;
+		try {
+			expect(
+				(await webApprove(shared, { userId: fixture.owner.userId }, { id: row!.token })).status,
+			).toBe("sent");
+		} finally {
+			shared.BETTER_AUTH_SECRET = oldSecret;
+		}
+		const done = await fixture.callTask("tasks/get", { taskId }, capabilities);
+		const completed = done.result as { status?: string; result?: Record<string, unknown> };
+		expect(completed.status).toBe("completed");
+		expect(completed.result?.structuredContent).toMatchObject({
+			status: "sent",
+			intentId: row!.token,
+		});
+		expect(await messageCount(fixture.draft.stub)).toBe(1);
 	});
 
 	it("denies an intent when the inline form decision is deny", async () => {

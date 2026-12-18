@@ -241,6 +241,17 @@ exfiltrate data. Everything else applies directly, with a before-snapshot so `re
   most 25 live pending MCP intents per token subject; Telegram notices are coalesced to one per
   minute. Audit fields (`intent_id`, `payload_hash`, OAuth `client_id`, token `sub`/`jti`,
   `approved_via`) land in `outbound_sends` and `ops_events`.
+- **Events and tasks extensions (modern only).** The Events extension registers check-based
+  `mail.received`, `approval.updated` and `send.delivery` only when the token has an appropriate
+  scope and verifies mailbox ownership / intent principal inside `check`; mail events carry
+  metadata only (no body/snippet), and cursors are durable D1 positions (no in-memory emit buffers
+  shared across stateless requests). `delivery_events` stores the provider lifecycle event with
+  recipient/mailbox/provider id for `send.delivery`, and the queue consumer projects it
+  idempotently by `event_id`. The Tasks extension uses `mcp_tasks` bound to the token principal
+  (`userId` + OAuth client), refuses unbound tasks, checks the sealed `payloadHash` and owner
+  principal on inline approval, keeps secret-revealing kinds out of tasks, and `tasks/cancel`
+  withdraws only a genuinely pending approval (it never reverses an executed or sent action).
+  Events and tasks never bypass scopes, ownership or approval rules.
 - **Secrets never reach the agent.** `api_key_create` / rotate / `api_key_scopes` show the secret
   once, in the owner's approve response on the approval page; only the redacted result is stored in
   `result_json` and tool results strip `secret|token|plaintext`.

@@ -6,6 +6,7 @@ import {
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { McpMailboxFacade } from "../../src/mcp/mailbox-facade";
+import { readAuditedMessageResource } from "../../src/mcp/resources";
 import worker from "../../src/server";
 import migrationInitial from "../../migrations/d1/0001_initial.sql?raw";
 import migrationIndex from "../../migrations/d1/0002_message_index.sql?raw";
@@ -82,6 +83,15 @@ describe("MCP content facade", () => {
 		expect(message.redacted).toBe(true);
 		expect(message.body_text).not.toContain("123456");
 		expect(message.body_text).not.toContain("token=secret");
+		const messageResource = await readAuditedMessageResource(testEnv, owner, id, messageId);
+		expect(messageResource.mimeType).toBe("application/json");
+		const parsedResource = JSON.parse(messageResource.text) as {
+			message_id: string;
+			redacted: boolean;
+		};
+		expect(parsedResource).toMatchObject({ message_id: messageId, redacted: true });
+		expect(messageResource.text).not.toContain("123456");
+		expect(messageResource.text).not.toContain("token=secret");
 		await expect(facade.readResource(id, messageId)).rejects.toThrow(
 			"insufficient_scope: mail:read:sensitive",
 		);

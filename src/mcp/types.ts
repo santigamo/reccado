@@ -1,3 +1,23 @@
+import type { ServerContext } from "@modelcontextprotocol/server";
+import type { TaskToolResult } from "@modelcontextprotocol/server/ext/tasks";
+
+export type ApprovalTaskInput = {
+	ctx: ServerContext;
+	intentId: string;
+	kind: string;
+	expiresAt: string;
+	origin: string;
+	approvalUrl: string;
+	mode: "form" | "url";
+	payloadHash: string;
+	formMessage: string;
+	urlMessage: string;
+};
+
+export type ApprovalTaskRuntime = {
+	createApprovalTask(input: ApprovalTaskInput): Promise<TaskToolResult>;
+};
+
 export type McpMailbox = {
 	mailbox_id: string;
 	primary_address: string;

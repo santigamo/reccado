@@ -23,6 +23,7 @@ import migrationAudit from "../../migrations/d1/0025_outbound_audit.sql?raw";
 import migrationApprovalMeta from "../../migrations/d1/0026_approval_metadata.sql?raw";
 import migrationIntentPayload from "../../migrations/d1/0027_intent_payload.sql?raw";
 import migrationPendingUnique from "../../migrations/d1/0028_approval_pending_unique.sql?raw";
+import migrationTasks from "../../migrations/d1/0032_mcp_tasks.sql?raw";
 import { createMcpHandler, McpServer, type ServerContext } from "@modelcontextprotocol/server";
 import { insertMailbox } from "#/db/d1";
 import { listApiKeyEvents } from "#/do/transactional-key-ops";
@@ -32,6 +33,7 @@ import { MAX_PENDING_INTENTS_PER_SUB } from "#/lib/control-plane-intents";
 import { templateContentHash } from "#/lib/template-hash";
 import { registerTools } from "../../src/mcp/tools";
 import { makeIntentCodec } from "../../src/mcp/intent-flow";
+import { createMcpTasks } from "../../src/mcp/tasks";
 import * as notification from "../../src/telegram/notify";
 import { vi } from "vitest";
 import { revertApiKeyEventsToV15, schemaVersion } from "../helpers/api-key-events-legacy";
@@ -64,6 +66,7 @@ beforeAll(async () => {
 		migrationApprovalMeta,
 		migrationIntentPayload,
 		migrationPendingUnique,
+		migrationTasks,
 	);
 	await db
 		.prepare(
@@ -143,6 +146,8 @@ const context = (
 	options: {
 		capabilities?: Record<string, unknown>;
 		inputResponses?: Record<string, unknown>;
+		notify?: (notification: unknown) => Promise<void>;
+		progressToken?: string;
 	} = {},
 ) =>
 	({
@@ -154,6 +159,8 @@ const context = (
 				},
 			},
 			...(options.inputResponses ? { inputResponses: options.inputResponses } : {}),
+			...(options.notify ? { notify: options.notify } : {}),
+			...(options.progressToken ? { _meta: { progressToken: options.progressToken } } : {}),
 		},
 	}) as unknown as ServerContext;
 const ADMIN = [
@@ -565,6 +572,151 @@ describe("mcp admin tools", () => {
 				)
 			).json()) as { keys?: unknown[] };
 			expect(keys.keys ?? []).toHaveLength(0);
+		} finally {
+			notify.mockRestore();
+		}
+	});
+
+	it("runs a non-secret admin approval as a durable task and keeps secret kinds out of tasks", async () => {
+		const email = "modern-task-admin@example.com";
+		const owner = await registerOwner(email);
+		const auth = {
+			userId: owner.userId,
+			email,
+			owners: [email],
+			scopes: new Set([...ADMIN, "keys:write", "config:read"]),
+			oauthClientId: "client",
+			tokenSub: owner.userId,
+			tokenJti: "jti",
+		};
+		await insertMailbox(db, {
+			mailbox_id: "mbx_mcp_task_admin",
+			primary_address: "task-admin@mcp-kinds.example",
+			display_name: null,
+			status: "active",
+			owner_email: email,
+		});
+		const codec = await makeIntentCodec(TEST_SECRET, owner.userId);
+		const handler = createMcpHandler(
+			(context) => {
+				const taskSetup = createMcpTasks(env as Env, auth as never);
+				const server = new McpServer(
+					{ name: "test", version: "1" },
+					{ requestState: { verify: codec.verify }, extensions: [taskSetup.extension] },
+				);
+				registerTools(server, env as Env, auth as never, "http://localhost", {
+					era: context.era,
+					codec,
+					tasks: taskSetup.runtime,
+				});
+				return server;
+			},
+			{ legacy: "stateless" },
+		);
+		const capabilities = {
+			extensions: { "io.modelcontextprotocol/tasks": {} },
+			elicitation: { form: {} },
+		};
+		const rpc = async (
+			method: string,
+			params: Record<string, unknown>,
+			name: string,
+		): Promise<{ result?: Record<string, unknown>; error?: unknown }> => {
+			const response = await handler.fetch(
+				new Request("http://localhost/mcp", {
+					method: "POST",
+					headers: {
+						"content-type": "application/json",
+						accept: "application/json, text/event-stream",
+						"mcp-protocol-version": "2026-07-28",
+						"mcp-method": method,
+						"mcp-name": name,
+					},
+					body: JSON.stringify({
+						jsonrpc: "2.0",
+						id: 1,
+						method,
+						params: {
+							...params,
+							_meta: {
+								"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+								"io.modelcontextprotocol/clientCapabilities": capabilities,
+							},
+						},
+					}),
+				}),
+			);
+			expect(response.status, await response.clone().text()).toBe(200);
+			const text = await response.text();
+			const data = text.startsWith("event:") ? text.match(/^data: (.+)$/m)?.[1] : text;
+			return JSON.parse(data ?? "") as { result?: Record<string, unknown>; error?: unknown };
+		};
+		const notify = vi
+			.spyOn(notification, "notifyIntentCreated")
+			.mockRejectedValue(new Error("offline"));
+		try {
+			const first = await rpc(
+				"tools/call",
+				{
+					name: "manage_domain",
+					arguments: {
+						action: "add",
+						domain: "mcp-task-domain.example",
+						zoneId: "zone-task",
+					},
+				},
+				"manage_domain",
+			);
+			expect(first.error).toBeUndefined();
+			const handle = first.result as { resultType?: string; taskId?: string };
+			expect(handle.resultType).toBe("task");
+			const taskId = handle.taskId!;
+			const got = await rpc("tasks/get", { taskId }, taskId);
+			expect((got.result as { status?: string }).status).toBe("input_required");
+			const updated = await rpc(
+				"tasks/update",
+				{
+					taskId,
+					inputResponses: {
+						approval: { action: "accept", content: { decision: "approve" } },
+					},
+				},
+				taskId,
+			);
+			expect(updated.error).toBeUndefined();
+			const done = await rpc("tasks/get", { taskId }, taskId);
+			const completed = done.result as { status?: string; result?: Record<string, unknown> };
+			expect(completed.status).toBe("completed");
+			expect(completed.result?.structuredContent).toMatchObject({ status: "executed" });
+			expect(
+				await db
+					.prepare("SELECT id FROM domains WHERE domain = ?")
+					.bind("mcp-task-domain.example")
+					.first(),
+			).not.toBeNull();
+
+			const secret = await rpc(
+				"tools/call",
+				{
+					name: "manage_api_key",
+					arguments: {
+						action: "create",
+						mailboxId: "mbx_mcp_task_admin",
+						body: {
+							environment: "test",
+							sender: "task-admin@mcp-kinds.example",
+							scopes: ["transactional:status"],
+						},
+					},
+				},
+				"manage_api_key",
+			);
+			expect(secret.error).toBeUndefined();
+			expect((secret.result as { resultType?: string }).resultType).not.toBe("task");
+			expect(secret.result?.structuredContent).toMatchObject({
+				status: "pending",
+				approvalUrl: expect.stringContaining("/approve/"),
+			});
 		} finally {
 			notify.mockRestore();
 		}
@@ -1398,6 +1550,47 @@ describe("manage_template sync", () => {
 	};
 	const outcomes = (r?: { results: Array<{ id: string; outcome: string }> }) =>
 		Object.fromEntries((r?.results ?? []).map((x) => [x.id, x.outcome]));
+
+	it("emits progress notifications during a template sync when the client asks for progress", async () => {
+		const notify = vi.fn(async (_notification: unknown) => undefined);
+		const { handler } = await handlerFor("manage_template", auth, "legacy");
+		const result = await handler(
+			{
+				action: "sync",
+				mailboxId: MBX,
+				templates: [{ id: "progress-case", subject: "Progreso" }],
+			},
+			context(undefined, { notify, progressToken: "sync-progress-1" }),
+		);
+		expect((result.structuredContent as { status: string }).status).toBe("applied");
+		const calls = notify.mock.calls.map(([value]) => value as Record<string, unknown>);
+		expect(calls).toEqual([
+			expect.objectContaining({
+				method: "notifications/progress",
+				params: expect.objectContaining({
+					progressToken: "sync-progress-1",
+					progress: 10,
+					total: 100,
+				}),
+			}),
+			expect.objectContaining({
+				method: "notifications/progress",
+				params: expect.objectContaining({
+					progressToken: "sync-progress-1",
+					progress: 60,
+					total: 100,
+				}),
+			}),
+			expect.objectContaining({
+				method: "notifications/progress",
+				params: expect.objectContaining({
+					progressToken: "sync-progress-1",
+					progress: 100,
+					total: 100,
+				}),
+			}),
+		]);
+	});
 
 	it("restoring a sync on a disabled mailbox refuses without consuming the snapshot", async () => {
 		const synced = await call("manage_template", {

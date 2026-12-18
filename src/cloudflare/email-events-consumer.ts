@@ -1,4 +1,4 @@
-import { insertOpsEvent, upsertSuppressionProjection } from "../db/d1";
+import { insertDeliveryEvent, insertOpsEvent, upsertSuppressionProjection } from "../db/d1";
 import { mailboxStub } from "../lib/mailbox-stub";
 import { classifyEmailEvent, normalizeEmailSendingEvent, safeEventMetadata } from "./email-events";
 
@@ -237,6 +237,15 @@ export async function handleEmailEventsQueue(
 				}
 				throw new Error(`DO delivery-event failed: ${response.status} ${body}`);
 			}
+			await insertDeliveryEvent(env.INDEX_DB, {
+				eventId: event.event_id,
+				mailboxId: resolved.mailboxId,
+				providerMessageId: event.provider_message_id,
+				eventType: event.event_type,
+				deliveryStatus: classification.deliveryStatus,
+				recipient: event.to,
+				occurredAt: event.timestamp,
+			});
 			const doResult = (await response.json()) as {
 				requestId?: string;
 				resolvedStatus?: "sent" | "failed";

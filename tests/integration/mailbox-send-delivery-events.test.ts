@@ -36,6 +36,7 @@ async function applyD1Migrations(db: D1Database): Promise<void> {
 		await import("../../migrations/d1/0007_transactional_requests.sql?raw"),
 		await import("../../migrations/d1/0008_email_events_suppressions.sql?raw"),
 		await import("../../migrations/d1/0015_transactional_resolved_via.sql?raw"),
+		await import("../../migrations/d1/0033_delivery_events.sql?raw"),
 	];
 	for (const file of files) {
 		for (const statement of splitSqlStatements(file.default as string)) {
@@ -182,6 +183,19 @@ describe("delivery events for human-confirmed mailbox sends", () => {
 		expect(ledger).toEqual([
 			{ event_type: "cf.email.sending.message.delivered", request_id: null },
 		]);
+		const projected = await env.INDEX_DB.prepare(
+			`SELECT event_id, mailbox_id, provider_message_id, delivery_status, recipient
+			 FROM delivery_events WHERE event_id = ?`,
+		)
+			.bind("evt-mailbox-delivered-1")
+			.first();
+		expect(projected).toEqual({
+			event_id: "evt-mailbox-delivered-1",
+			mailbox_id: mailboxId,
+			provider_message_id: "delivered-1@cloudflare.email",
+			delivery_status: "delivered",
+			recipient: RECIPIENT,
+		});
 
 		// A replay of the same event is idempotent and still acked.
 		const replay = queueMessage(message.body, 2);
