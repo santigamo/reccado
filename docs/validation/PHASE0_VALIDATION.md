@@ -152,25 +152,25 @@ Server stopped after validation (`pkill` on port 3001).
 
 ## 5. Files modified / added (Phase 0.1)
 
-| File | Action |
-|------|--------|
-| `package.json` | rsync + hono + rename |
-| `pnpm-lock.yaml` | rsync + install |
-| `wrangler.jsonc` | rsync + `main: src/server.ts` |
-| `worker-configuration.d.ts` | rsync + wrangler types |
-| `src/server.ts` | **new** — Hono health + TanStack fallback |
-| `src/*` (routes, components, router) | rsync from scaffold |
-| `public/*`, config files | rsync from scaffold |
-| `docs/PHASE0_VALIDATION.md` | **new** — this file |
+| File                                 | Action                                    |
+| ------------------------------------ | ----------------------------------------- |
+| `package.json`                       | rsync + hono + rename                     |
+| `pnpm-lock.yaml`                     | rsync + install                           |
+| `wrangler.jsonc`                     | rsync + `main: src/server.ts`             |
+| `worker-configuration.d.ts`          | rsync + wrangler types                    |
+| `src/server.ts`                      | **new** — Hono health + TanStack fallback |
+| `src/*` (routes, components, router) | rsync from scaffold                       |
+| `public/*`, config files             | rsync from scaffold                       |
+| `docs/PHASE0_VALIDATION.md`          | **new** — this file                       |
 
 Not modified: `docs/ARCHITECTURE.md`, `docs/IMPLEMENTATION.md`
 
 ## 6. Phase status
 
-| Phase | Status |
-|-------|--------|
-| 0.1 Scaffold sync + custom server | **PASS** |
-| 0.2 | **Not started** (no deploy, no Cloudflare resource creation) |
+| Phase                             | Status                                                       |
+| --------------------------------- | ------------------------------------------------------------ |
+| 0.1 Scaffold sync + custom server | **PASS**                                                     |
+| 0.2                               | **Not started** (no deploy, no Cloudflare resource creation) |
 
 ---
 
@@ -180,11 +180,11 @@ Senior checkpoint rejected Phase 0.1 for three issues. Remediation applied befor
 
 ### Fixes applied
 
-| # | Issue | Remediation |
-|---|-------|-------------|
-| 1 | `README.md` overwritten by generic TanStack scaffold text | Restored project identity from git HEAD; linked `docs/ARCHITECTURE.md` and `docs/IMPLEMENTATION.md`; added local dev commands (`pnpm install`, `pnpm dev`, `pnpm run build`, `pnpm wrangler types`, health curl) |
-| 2 | `wrangler.jsonc` `compatibility_date` was `2025-09-02` | Updated to `2026-06-30` per runbook; kept `nodejs_compat` and `main: src/server.ts` |
-| 3 | No remediation record in this file | Added this section with rerun validation evidence below |
+| #   | Issue                                                     | Remediation                                                                                                                                                                                                      |
+| --- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `README.md` overwritten by generic TanStack scaffold text | Restored project identity from git HEAD; linked `docs/ARCHITECTURE.md` and `docs/IMPLEMENTATION.md`; added local dev commands (`pnpm install`, `pnpm dev`, `pnpm run build`, `pnpm wrangler types`, health curl) |
+| 2   | `wrangler.jsonc` `compatibility_date` was `2025-09-02`    | Updated to `2026-06-30` per runbook; kept `nodejs_compat` and `main: src/server.ts`                                                                                                                              |
+| 3   | No remediation record in this file                        | Added this section with rerun validation evidence below                                                                                                                                                          |
 
 ### Files changed (remediation)
 
@@ -285,13 +285,13 @@ Server stopped after validation (`kill` on dev server PID).
 
 ### Implementation
 
-| File | Change |
-|------|--------|
+| File                   | Change                                                                                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/do/mailbox-do.ts` | Added `MailboxDurableObject` WebSocket endpoint using `ctx.acceptWebSocket(server)` and per-socket `serializeAttachment` / `deserializeAttachment` for hibernation-safe mailbox state |
-| `src/server.ts` | Exported `MailboxDurableObject`; proxied `GET /api/mailboxes/:mailboxId/ws` to `env.MAILBOX_DO.getByName(mailboxId)` |
-| `wrangler.jsonc` | Added `MAILBOX_DO` Durable Object binding and SQLite migration; added dev worker name |
-| `scripts/smoke-ws.ts` | Added smoke client validating `hello`, `pong`, and `echo` |
-| `package.json` | Added `smoke:ws`; updated `deploy:dev` to pass `--name reccado-dev` explicitly |
+| `src/server.ts`        | Exported `MailboxDurableObject`; proxied `GET /api/mailboxes/:mailboxId/ws` to `env.MAILBOX_DO.getByName(mailboxId)`                                                                  |
+| `wrangler.jsonc`       | Added `MAILBOX_DO` Durable Object binding and SQLite migration; added dev worker name                                                                                                 |
+| `scripts/smoke-ws.ts`  | Added smoke client validating `hello`, `pong`, and `echo`                                                                                                                             |
+| `package.json`         | Added `smoke:ws`; updated `deploy:dev` to pass `--name reccado-dev` explicitly                                                                                                        |
 
 Phase 0.3 was not started: no `email()` handler, R2, Queue, D1, or Email Routing implementation was added in this phase.
 
@@ -433,17 +433,17 @@ pnpm wrangler deployments list --name reccado --json
 
 ### Implementation
 
-| File | Change |
-|------|--------|
-| `src/cloudflare/email-handler.ts` | Added minimal Email Routing handler: reads raw MIME bytes, computes SHA-256, writes raw MIME to R2, sends metadata-only Queue message |
-| `src/cloudflare/queue-consumer.ts` | Added Queue consumer: validates schema, checks R2 object exists, calls mailbox DO ingest, acks only after DO success |
-| `src/cloudflare/local-email.ts` | Added local/dev simulation helper for `/cdn-cgi/handler/email` and `/api/debug/phase0/email` |
-| `src/cloudflare/types.ts` | Added `InboundEmailQueueMessage` and ingest result contracts |
-| `src/do/mailbox-do.ts` | Added minimal SQLite `ingest_events` and `messages` tables plus idempotent `/ingest` and `/debug` endpoints |
-| `src/server.ts` | Exported `email()` and `queue()` handlers; added Phase 0 debug endpoints |
-| `wrangler.jsonc` | Added R2, Queue/DLQ, D1 dev bindings and Queue consumer config |
-| `fixtures/mime/*.eml` | Added local and Cloudflare Email Sending smoke fixtures |
-| `scripts/smoke-email-local.ts` | Added duplicate-delivery smoke asserting one DO message |
+| File                               | Change                                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/cloudflare/email-handler.ts`  | Added minimal Email Routing handler: reads raw MIME bytes, computes SHA-256, writes raw MIME to R2, sends metadata-only Queue message |
+| `src/cloudflare/queue-consumer.ts` | Added Queue consumer: validates schema, checks R2 object exists, calls mailbox DO ingest, acks only after DO success                  |
+| `src/cloudflare/local-email.ts`    | Added local/dev simulation helper for `/cdn-cgi/handler/email` and `/api/debug/phase0/email`                                          |
+| `src/cloudflare/types.ts`          | Added `InboundEmailQueueMessage` and ingest result contracts                                                                          |
+| `src/do/mailbox-do.ts`             | Added minimal SQLite `ingest_events` and `messages` tables plus idempotent `/ingest` and `/debug` endpoints                           |
+| `src/server.ts`                    | Exported `email()` and `queue()` handlers; added Phase 0 debug endpoints                                                              |
+| `wrangler.jsonc`                   | Added R2, Queue/DLQ, D1 dev bindings and Queue consumer config                                                                        |
+| `fixtures/mime/*.eml`              | Added local and Cloudflare Email Sending smoke fixtures                                                                               |
+| `scripts/smoke-email-local.ts`     | Added duplicate-delivery smoke asserting one DO message                                                                               |
 
 The Email handler does **not** parse MIME body content. It reads only envelope plus headers available on `ForwardableEmailMessage`, stores raw bytes in R2, and sends a queue payload containing metadata only.
 
@@ -880,15 +880,15 @@ References checked:
 
 ### Confirmed Cloudflare limits
 
-| Area | Accepted value | Source | Repo implication |
-| --- | ---: | --- | --- |
-| Email Routing inbound message size | 25 MiB | https://developers.cloudflare.com/email-service/platform/limits/ | Incoming raw MIME can be up to 25 MiB; store it in R2, never SQLite or Queue. |
-| Queue message body | 128 KiB per message; `sendBatch` is 100 messages or 256 KiB total | https://developers.cloudflare.com/queues/platform/limits/ | Queue body must stay a metadata envelope only. |
-| Email Sending recipients | 50 combined `to`/`cc`/`bcc` recipients | https://developers.cloudflare.com/email-service/platform/limits/ | Outbound fan-out must split above 50 recipients. |
-| Email Sending message size | 5 MiB default; 25 MiB for verified destination addresses | https://developers.cloudflare.com/email-service/platform/limits/ | Draft/send UI must budget attachments and treat 25 MiB as verified-destination-only. |
-| Durable Objects SQLite storage | 10 GB per object; max row/string/BLOB 2 MB; 100 columns/table; 100 bound params/query; 100 KiB SQL statement length | https://developers.cloudflare.com/durable-objects/platform/limits/ | SQLite stores metadata/indexes/state, not raw MIME or attachment blobs. |
-| Durable Objects SQLite quota/billing | Free plan includes limited row reads/writes/storage; paid plan has higher included monthly caps | https://developers.cloudflare.com/durable-objects/platform/pricing/ | Keep ingest write amplification low and index selectively. |
-| R2 object limits | 5 TiB max object; 5 GiB single-part upload; 4.995 TiB multipart; same-key concurrent writes limited | https://developers.cloudflare.com/r2/platform/limits/ | One immutable R2 object per raw message is well within limits; use unique keys and idempotency. |
+| Area                                 |                                                                                                      Accepted value | Source                                                              | Repo implication                                                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------: | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Email Routing inbound message size   |                                                                                                              25 MiB | https://developers.cloudflare.com/email-service/platform/limits/    | Incoming raw MIME can be up to 25 MiB; store it in R2, never SQLite or Queue.                   |
+| Queue message body                   |                                                   128 KiB per message; `sendBatch` is 100 messages or 256 KiB total | https://developers.cloudflare.com/queues/platform/limits/           | Queue body must stay a metadata envelope only.                                                  |
+| Email Sending recipients             |                                                                              50 combined `to`/`cc`/`bcc` recipients | https://developers.cloudflare.com/email-service/platform/limits/    | Outbound fan-out must split above 50 recipients.                                                |
+| Email Sending message size           |                                                            5 MiB default; 25 MiB for verified destination addresses | https://developers.cloudflare.com/email-service/platform/limits/    | Draft/send UI must budget attachments and treat 25 MiB as verified-destination-only.            |
+| Durable Objects SQLite storage       | 10 GB per object; max row/string/BLOB 2 MB; 100 columns/table; 100 bound params/query; 100 KiB SQL statement length | https://developers.cloudflare.com/durable-objects/platform/limits/  | SQLite stores metadata/indexes/state, not raw MIME or attachment blobs.                         |
+| Durable Objects SQLite quota/billing |                     Free plan includes limited row reads/writes/storage; paid plan has higher included monthly caps | https://developers.cloudflare.com/durable-objects/platform/pricing/ | Keep ingest write amplification low and index selectively.                                      |
+| R2 object limits                     |                 5 TiB max object; 5 GiB single-part upload; 4.995 TiB multipart; same-key concurrent writes limited | https://developers.cloudflare.com/r2/platform/limits/               | One immutable R2 object per raw message is well within limits; use unique keys and idempotency. |
 
 ### Implementation added
 

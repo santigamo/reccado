@@ -29,8 +29,7 @@ export type TelegramConfig = {
  * have carried itself.
  */
 export type TelegramInlineButton =
-	| { text: string; callback_data: string }
-	| { text: string; url: string };
+	{ text: string; callback_data: string } | { text: string; url: string };
 
 export type TelegramMessage = {
 	message_id: number;

@@ -73,31 +73,35 @@ api.use("/mcp/*", mcpOriginMiddleware);
 
 ```ts
 async function mcpAuthMiddleware(c, next) {
-  try {
-    const auth = await requireAuth(c.req.raw, c.env);
-    c.set("auth", auth);
-    // [v4 CHANGE] Distinguish "misconfigured" (503) from "not allowed" (403).
-    const allowlist = parseAllowedEmails(c.env);
-    if (!allowlist) {
-      // Unset/empty allowlist = MCP misconfigured, not caller's fault.
-      return c.json({ error: "mcp_not_configured", reason: "ACCESS_ALLOWED_EMAILS is not set" }, 503);
-    }
-    if (!allowlist.includes(auth.email.trim().toLowerCase())) {
-      return c.json({ error: "forbidden" }, 403);
-    }
-    await next();
-  } catch (error) {
-    if (error instanceof Response) {
-      return error; // 401/403/503 from requireAuth
-    }
-    throw error;
-  }
+	try {
+		const auth = await requireAuth(c.req.raw, c.env);
+		c.set("auth", auth);
+		// [v4 CHANGE] Distinguish "misconfigured" (503) from "not allowed" (403).
+		const allowlist = parseAllowedEmails(c.env);
+		if (!allowlist) {
+			// Unset/empty allowlist = MCP misconfigured, not caller's fault.
+			return c.json(
+				{ error: "mcp_not_configured", reason: "ACCESS_ALLOWED_EMAILS is not set" },
+				503,
+			);
+		}
+		if (!allowlist.includes(auth.email.trim().toLowerCase())) {
+			return c.json({ error: "forbidden" }, 403);
+		}
+		await next();
+	} catch (error) {
+		if (error instanceof Response) {
+			return error; // 401/403/503 from requireAuth
+		}
+		throw error;
+	}
 }
 ```
-   - If `Origin` header is **absent**: allow (non-browser MCP client like Claude Desktop, MCP Inspector, mcp-remote proxy).
-   - If `Origin` header is **present**: validate against the same allowed origins as `/api/*` (the Worker's own origin). If mismatched, return 403.
-   - For `GET /mcp` (session/stream): no Origin check (read-only).
-   - For `OPTIONS /mcp` (preflight): handled by `createMcpHandler` or a CORS wrapper — no Origin check, return 204.
+
+- If `Origin` header is **absent**: allow (non-browser MCP client like Claude Desktop, MCP Inspector, mcp-remote proxy).
+- If `Origin` header is **present**: validate against the same allowed origins as `/api/*` (the Worker's own origin). If mismatched, return 403.
+- For `GET /mcp` (session/stream): no Origin check (read-only).
+- For `OPTIONS /mcp` (preflight): handled by `createMcpHandler` or a CORS wrapper — no Origin check, return 204.
 
 4. **Route registration**: use `api.all("/mcp", mcpHandler)` or `api.all("/mcp/*", mcpHandler)` to ensure `GET`, `POST`, and `OPTIONS` are all forwarded to `createMcpHandler`. The `createMcpHandler` from the Agents SDK handles method routing internally.
 
@@ -115,20 +119,20 @@ async function mcpAuthMiddleware(c, next) {
 
 ```ts
 async function mcpAuthMiddleware(c, next) {
-  try {
-    const auth = await requireAuth(c.req.raw, c.env);
-    c.set("auth", auth);
-    // MCP fail-closed: require allowlist
-    if (!isMcpAllowed(auth, c.env)) {
-      return c.json({ error: "forbidden" }, 403);
-    }
-    await next();
-  } catch (error) {
-    if (error instanceof Response) {
-      return error; // 401/403/503 from requireAuth
-    }
-    throw error;
-  }
+	try {
+		const auth = await requireAuth(c.req.raw, c.env);
+		c.set("auth", auth);
+		// MCP fail-closed: require allowlist
+		if (!isMcpAllowed(auth, c.env)) {
+			return c.json({ error: "forbidden" }, 403);
+		}
+		await next();
+	} catch (error) {
+		if (error instanceof Response) {
+			return error; // 401/403/503 from requireAuth
+		}
+		throw error;
+	}
 }
 ```
 
@@ -146,13 +150,13 @@ Closed operation allowlist — `McpMailboxFacade` with explicit methods only. No
 
 ### 4.1 Tool list (unchanged from v2, except rate limiting — see §5.2)
 
-| Tool | Params | Returns | Notes |
-|------|--------|---------|-------|
-| `list_mailboxes` | — | `McpMailbox[]` | Filters by `owner_email = auth.email`. Hides disabled. |
-| `list_threads` | `mailboxId`, `limit?` (max 50, default 25), `state?` | `McpThread[]` | No `cursor`/`q`. |
-| `search_messages` | `mailboxId`, `q`, `limit?` (max 50, default 25) | `McpSearchResult[]` | Phrase search (FTS5). Documented. |
-| `read_message` | `mailboxId`, `messageId` | `McpMessageDto` | Strips internal fields. Body marked untrusted. |
-| `draft_reply` | `mailboxId`, `to: string[]`, `subject: string`, `bodyText: string`, `threadId?`, `idempotencyKey: string` | `McpDraftResult` | Idempotent. No send. |
+| Tool              | Params                                                                                                    | Returns             | Notes                                                  |
+| ----------------- | --------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------ |
+| `list_mailboxes`  | —                                                                                                         | `McpMailbox[]`      | Filters by `owner_email = auth.email`. Hides disabled. |
+| `list_threads`    | `mailboxId`, `limit?` (max 50, default 25), `state?`                                                      | `McpThread[]`       | No `cursor`/`q`.                                       |
+| `search_messages` | `mailboxId`, `q`, `limit?` (max 50, default 25)                                                           | `McpSearchResult[]` | Phrase search (FTS5). Documented.                      |
+| `read_message`    | `mailboxId`, `messageId`                                                                                  | `McpMessageDto`     | Strips internal fields. Body marked untrusted.         |
+| `draft_reply`     | `mailboxId`, `to: string[]`, `subject: string`, `bodyText: string`, `threadId?`, `idempotencyKey: string` | `McpDraftResult`    | Idempotent. No send.                                   |
 
 ### 4.2 draft_reply idempotency (MAJOR #1) — [v3 CHANGE: real DO migration]
 
@@ -170,30 +174,28 @@ The revised approach:
 ```ts
 // In the DO constructor migration block:
 if (currentVersion < 2) {
-  // [v4 CHANGE] Guard ALTER TABLE against partial-failure reruns:
-  // check if the column already exists before adding it.
-  const columns = this.ctx.storage.sql.exec(`PRAGMA table_info(outbound_drafts)`).toArray();
-  const hasIdempotencyKey = columns.some((row) => row.name === "idempotency_key");
-  if (!hasIdempotencyKey) {
-    this.ctx.storage.sql.exec(
-      `ALTER TABLE outbound_drafts ADD COLUMN idempotency_key TEXT`
-    );
-  }
-  // CREATE UNIQUE INDEX IF NOT EXISTS is inherently idempotent.
-  this.ctx.storage.sql.exec(
-    `CREATE UNIQUE INDEX IF NOT EXISTS idx_drafts_idempotency
+	// [v4 CHANGE] Guard ALTER TABLE against partial-failure reruns:
+	// check if the column already exists before adding it.
+	const columns = this.ctx.storage.sql.exec(`PRAGMA table_info(outbound_drafts)`).toArray();
+	const hasIdempotencyKey = columns.some((row) => row.name === "idempotency_key");
+	if (!hasIdempotencyKey) {
+		this.ctx.storage.sql.exec(`ALTER TABLE outbound_drafts ADD COLUMN idempotency_key TEXT`);
+	}
+	// CREATE UNIQUE INDEX IF NOT EXISTS is inherently idempotent.
+	this.ctx.storage.sql.exec(
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_drafts_idempotency
      ON outbound_drafts(idempotency_key)
-     WHERE idempotency_key IS NOT NULL`
-  );
-  // Update schema_migrations version (idempotent via INSERT OR REPLACE).
-  this.ctx.storage.sql.exec(
-    `INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (2, ?)`,
-    new Date().toISOString()
-  );
+     WHERE idempotency_key IS NOT NULL`,
+	);
+	// Update schema_migrations version (idempotent via INSERT OR REPLACE).
+	this.ctx.storage.sql.exec(
+		`INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (2, ?)`,
+		new Date().toISOString(),
+	);
 }
 ```
 
-   **[v4 CHANGE]** — The migration is now resilient to partial failure: if a cold start fails after `ALTER TABLE` but before writing the version, a later retry checks `PRAGMA table_info` before attempting `ALTER TABLE` (avoids duplicate-column error), `CREATE UNIQUE INDEX IF NOT EXISTS` is inherently idempotent, and `INSERT OR REPLACE` for the version is idempotent. This follows the same defensive pattern as the existing `addColumnIfMissing` style.
+**[v4 CHANGE]** — The migration is now resilient to partial failure: if a cold start fails after `ALTER TABLE` but before writing the version, a later retry checks `PRAGMA table_info` before attempting `ALTER TABLE` (avoids duplicate-column error), `CREATE UNIQUE INDEX IF NOT EXISTS` is inherently idempotent, and `INSERT OR REPLACE` for the version is idempotent. This follows the same defensive pattern as the existing `addColumnIfMissing` style.
 
 3. **Update `MAILBOX_SCHEMA_SQL`** in `mailbox-schema-content.ts` to include the `idempotency_key` column and unique index for **new** DO instances (fresh installs get the full schema).
 
@@ -219,7 +221,7 @@ if (result.rowsWritten === 0) {
 return { draftId, status: "draft", duplicate: false };
 ```
 
-   `INSERT OR IGNORE` silently skips the insert if the unique constraint (partial index `WHERE idempotency_key IS NOT NULL`) is violated, and `rowsWritten === 0` signals the duplicate case. This is valid SQLite for partial unique indexes.
+`INSERT OR IGNORE` silently skips the insert if the unique constraint (partial index `WHERE idempotency_key IS NOT NULL`) is violated, and `rowsWritten === 0` signals the duplicate case. This is valid SQLite for partial unique indexes.
 
 5. **Test** (`tests/unit/ingest.test.ts` or new `tests/unit/draft-idempotency.test.ts`):
    - Two `createDraft` calls with the same `idempotency_key` → same `draft_id`, second call returns `duplicate: true`.
@@ -237,21 +239,21 @@ return { draftId, status: "draft", duplicate: false };
 
 ```ts
 type McpMessageDto = {
-  message_id: string;
-  thread_id: string;
-  direction: "inbound" | "outbound";
-  from_addr: string;
-  to: string[];
-  cc: string[];
-  subject: string | null;
-  date: string | null;
-  received_at: string;
-  is_read: boolean;
-  has_attachments: boolean;
-  attachments: Array<{ filename: string | null; content_type: string | null; size: number }>;
-  body_text: string;
-  body_truncated: boolean;        // [v3 CHANGE]
-  body_original_length: number;  // [v3 CHANGE]
+	message_id: string;
+	thread_id: string;
+	direction: "inbound" | "outbound";
+	from_addr: string;
+	to: string[];
+	cc: string[];
+	subject: string | null;
+	date: string | null;
+	received_at: string;
+	is_read: boolean;
+	has_attachments: boolean;
+	attachments: Array<{ filename: string | null; content_type: string | null; size: number }>;
+	body_text: string;
+	body_truncated: boolean; // [v3 CHANGE]
+	body_original_length: number; // [v3 CHANGE]
 };
 ```
 
@@ -285,16 +287,19 @@ Rate limiting is enforced in **tool handler wrappers**, not in the outer `mcpHan
 ```ts
 // In tools.ts, each tool is wrapped:
 function withRateLimit(toolName: string, limit: number, handler: ToolHandler): ToolHandler {
-  return async (params, extra) => {
-    const auth = extra.auth; // injected per-request
-    const key = `${auth.email}:${toolName}:${Math.floor(Date.now() / 60000)}`;
-    if (rateCounter.get(key, 0) >= limit) {
-      await auditMcpCall(auth, toolName, params, { denied: true, reason: "rate_limited" });
-      return { content: [{ type: "text", text: "Rate limit exceeded. Try again in a minute." }], isError: true };
-    }
-    rateCounter.increment(key);
-    return handler(params, extra);
-  };
+	return async (params, extra) => {
+		const auth = extra.auth; // injected per-request
+		const key = `${auth.email}:${toolName}:${Math.floor(Date.now() / 60000)}`;
+		if (rateCounter.get(key, 0) >= limit) {
+			await auditMcpCall(auth, toolName, params, { denied: true, reason: "rate_limited" });
+			return {
+				content: [{ type: "text", text: "Rate limit exceeded. Try again in a minute." }],
+				isError: true,
+			};
+		}
+		rateCounter.increment(key);
+		return handler(params, extra);
+	};
 }
 ```
 
@@ -328,6 +333,7 @@ src/mcp/
 ```
 
 Changes to existing files:
+
 - `src/api/auth.ts` — export `verifyAccessJwt`, add `iss`/`exp`/`email` requirements, add `isMcpAllowed`.
 - `src/api/hono.ts` — register `/mcp` middleware (security headers, auth with fail-closed, Origin check with absent-Origin exception) + `api.all("/mcp", mcpHandler)`.
 - `src/server.ts` — widen `if (url.pathname.startsWith("/api/"))` to `if (url.pathname.startsWith("/api/") || url.pathname === "/mcp")`.
@@ -342,18 +348,21 @@ Changes to existing files:
 ## 7. Test plan (updated from v2)
 
 ### Unit tests
+
 - `tests/unit/mcp-tools.test.ts` — zod schemas for each tool.
 - `tests/unit/auth.test.ts` — hardened JWT validation (iss, exp, email, audience, kid).
 - `tests/unit/d1-migration.test.ts` — `0003_mailbox_owner.sql` adds column + index, NULL owners fail-closed, backfill claims correctly.
 - `tests/unit/draft-idempotency.test.ts` — DO schema v1→v2 migration, atomic upsert, duplicate detection, null key handling.
 
 ### Integration tests
+
 - `tests/integration/mcp-facade-security.test.ts` — source-grep for forbidden paths + behavioral tests proving send/action/raw/attachment/admin unreachable.
 - `tests/integration/mcp-isolation.test.ts` — two concurrent clients (distinct identities) + two sequential requests (second-request breakage regression).
 - `tests/integration/mcp-tool-calls.test.ts` — full tool flow: `list_mailboxes` (owner filter), `list_threads`, `search_messages`, `read_message` (DTO + truncation), `draft_reply` (idempotency).
 - `tests/integration/mcp-security.test.ts` — no JWT → 401, wrong allowlist → 403, unset allowlist → 503, wrong owner → `not_found`, cross-origin POST → 403, no-Origin POST → passes, prompt-injection body as data, rate limit → 429/error.
 
 ### Smoke tests
+
 - MCP Inspector → dev deploy on custom domain.
 - List tools, call `search_messages`, `read_message`.
 - Access login flow.

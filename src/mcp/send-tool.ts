@@ -64,8 +64,7 @@ export function registerSendTool(
 				if (intentId) {
 					const row = await getApproval(env.INDEX_DB, intentId);
 					if (
-						!row ||
-						row.kind !== "send" ||
+						row?.kind !== "send" ||
 						row.origin !== "mcp" ||
 						row.mailbox_id !== params.mailboxId ||
 						row.draft_id !== params.draftId

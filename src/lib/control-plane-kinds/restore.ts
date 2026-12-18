@@ -277,8 +277,7 @@ async function restoreApproval(env: Env, auth: AuthContext, payload: Operation) 
 	// An unreadable/consumed/foreign snapshot cannot restore anything: report that from the direct path.
 	const snap = await loadSnapshot(env, auth, String(payload.opsEventId)).catch(() => null);
 	if (
-		!snap ||
-		snap.entity !== "routing_rule" ||
+		snap?.entity !== "routing_rule" ||
 		snap.action !== "forward" ||
 		typeof snap.forward_to_json !== "string"
 	)

@@ -921,14 +921,14 @@ POST /api/mailboxes/mbx_qokds9a0nlpt2jkno6uoc1j6sn/drafts/71374f09-3b21-4e67-8c2
 
 ### Milestone senior results
 
-| Milestone | Senior result | Reason |
-| --- | --- | --- |
-| 1.3 Mailbox Identity And Provisioning | **FAIL** | Local mailbox ID/API works, but deployed Worker is missing `MAILBOX_ID_SECRET` and Access JWT secrets; remote API provisioning cannot be signed off. |
-| 1.4 Inbound Hot Path | **FAIL** | Local store/duplicate/missing-Message-ID paths mostly work, but Message-ID conflict handling is wrong and poison DLQ behavior is not plan-compliant. |
-| 1.5 Mailbox Durable Object Core | **FAIL** | New mailbox fixture ingest, FTS, HTML, attachments, contacts/realtime evidence is good; old DO schema migration and conflict policy block sign-off. |
-| 1.6 HTTP API And UI | **FAIL** | Local API/WS/UI basics work and edge Access blocks unauthenticated dev requests; Worker-level Access JWT validation and remote authorized API/WS validation are missing. |
-| 1.7 Outbound Sending With Human Confirmation | **FAIL** | Draft/request-send gate works locally, but no real send validation, no D1 `outbound_sends` audit row, malformed sent-message insert, and recipient-limit error maps to 500. |
-| 1.8 Multi-Domain, Rules, Backup, Ops | **FAIL** | Local backup/ops/reindex and store/reject routing pass; forward routing, remote multi-domain isolation, and routing-rule validation are incomplete. |
+| Milestone                                    | Senior result | Reason                                                                                                                                                                      |
+| -------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.3 Mailbox Identity And Provisioning        | **FAIL**      | Local mailbox ID/API works, but deployed Worker is missing `MAILBOX_ID_SECRET` and Access JWT secrets; remote API provisioning cannot be signed off.                        |
+| 1.4 Inbound Hot Path                         | **FAIL**      | Local store/duplicate/missing-Message-ID paths mostly work, but Message-ID conflict handling is wrong and poison DLQ behavior is not plan-compliant.                        |
+| 1.5 Mailbox Durable Object Core              | **FAIL**      | New mailbox fixture ingest, FTS, HTML, attachments, contacts/realtime evidence is good; old DO schema migration and conflict policy block sign-off.                         |
+| 1.6 HTTP API And UI                          | **FAIL**      | Local API/WS/UI basics work and edge Access blocks unauthenticated dev requests; Worker-level Access JWT validation and remote authorized API/WS validation are missing.    |
+| 1.7 Outbound Sending With Human Confirmation | **FAIL**      | Draft/request-send gate works locally, but no real send validation, no D1 `outbound_sends` audit row, malformed sent-message insert, and recipient-limit error maps to 500. |
+| 1.8 Multi-Domain, Rules, Backup, Ops         | **FAIL**      | Local backup/ops/reindex and store/reject routing pass; forward routing, remote multi-domain isolation, and routing-rule validation are incomplete.                         |
 
 ### Files changed by senior validation
 
@@ -1352,14 +1352,14 @@ ORDER BY created_at DESC LIMIT 5;
 
 ### Final Senior Results By Milestone
 
-| Milestone | Senior result | Evidence |
-| --- | --- | --- |
-| 1.3 Mailbox Identity And Provisioning | **PASS** | Remote Access-authenticated domain/mailbox/alias creation, deterministic mailbox IDs, required Worker secrets present. |
-| 1.4 Inbound Hot Path | **PASS** | Real dev inbound through Email Routing, R2 raw fetch, D1 index, Message-ID conflict fix, poison retry/no-ack unit test plus DLQ config. |
-| 1.5 Mailbox Durable Object Core | **PASS** | Legacy DO migration, remote threads/search/raw, remote WS hello/pong/echo, and live `message.created`. |
-| 1.6 HTTP API And UI | **PASS** | Edge Access 302 unauthenticated, service-token API 200s, mailbox API routes and local UI smoke. |
-| 1.7 Outbound Sending With Human Confirmation | **PASS** | Real Email Sending to approved Gmail, duplicate confirm idempotency, `outbound_sends` audit, sent message index, recipient-limit 400. |
-| 1.8 Multi-Domain, Rules, Backup, Ops | **PASS** | Two domains provisioned, invalid route 400, real forward/reject with ops evidence, backup/reindex/ops events, temp resources cleaned. |
+| Milestone                                    | Senior result | Evidence                                                                                                                                |
+| -------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.3 Mailbox Identity And Provisioning        | **PASS**      | Remote Access-authenticated domain/mailbox/alias creation, deterministic mailbox IDs, required Worker secrets present.                  |
+| 1.4 Inbound Hot Path                         | **PASS**      | Real dev inbound through Email Routing, R2 raw fetch, D1 index, Message-ID conflict fix, poison retry/no-ack unit test plus DLQ config. |
+| 1.5 Mailbox Durable Object Core              | **PASS**      | Legacy DO migration, remote threads/search/raw, remote WS hello/pong/echo, and live `message.created`.                                  |
+| 1.6 HTTP API And UI                          | **PASS**      | Edge Access 302 unauthenticated, service-token API 200s, mailbox API routes and local UI smoke.                                         |
+| 1.7 Outbound Sending With Human Confirmation | **PASS**      | Real Email Sending to approved Gmail, duplicate confirm idempotency, `outbound_sends` audit, sent message index, recipient-limit 400.   |
+| 1.8 Multi-Domain, Rules, Backup, Ops         | **PASS**      | Two domains provisioned, invalid route 400, real forward/reject with ops evidence, backup/reindex/ops events, temp resources cleaned.   |
 
 ### Files Changed By Senior Remediation
 

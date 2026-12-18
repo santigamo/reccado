@@ -9,52 +9,32 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SecurityRouteImport } from './routes/security'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as InboxRouteImport } from './routes/inbox'
-import { Route as DomainsRouteImport } from './routes/domains'
-import { Route as ConsentRouteImport } from './routes/consent'
-import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as SettingsIndexRouteImport } from './routes/settings/index'
-import { Route as MailboxesIndexRouteImport } from './routes/mailboxes/index'
-import { Route as InboxIndexRouteImport } from './routes/inbox/index'
-import { Route as SettingsSuppressionsRouteImport } from './routes/settings/suppressions'
-import { Route as SettingsKeysRouteImport } from './routes/settings/keys'
-import { Route as SettingsDomainsRouteImport } from './routes/settings/domains'
-import { Route as SettingsAgentAccessRouteImport } from './routes/settings/agent-access'
-import { Route as SettingsAccountRouteImport } from './routes/settings/account'
-import { Route as MailboxesMailboxIdRouteImport } from './routes/mailboxes/$mailboxId'
+import { Route as AboutRouteImport } from './routes/about'
+import { Route as ConsentRouteImport } from './routes/consent'
+import { Route as DomainsRouteImport } from './routes/domains'
+import { Route as InboxRouteImport } from './routes/inbox'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as SecurityRouteImport } from './routes/security'
 import { Route as ApproveIdRouteImport } from './routes/approve/$id'
-import { Route as MailboxesMailboxIdIndexRouteImport } from './routes/mailboxes/$mailboxId/index'
-import { Route as MailboxesMailboxIdKeysRouteImport } from './routes/mailboxes/$mailboxId/keys'
-import { Route as MailboxesMailboxIdComposeRouteImport } from './routes/mailboxes/$mailboxId/compose'
-import { Route as MailboxesMailboxIdThreadIdRouteImport } from './routes/mailboxes/$mailboxId/$threadId'
+import { Route as InboxIndexRouteImport } from './routes/inbox/index'
+import { Route as MailboxesIndexRouteImport } from './routes/mailboxes/index'
+import { Route as MailboxesMailboxIdRouteImport } from './routes/mailboxes/$mailboxId'
+import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as SettingsAccountRouteImport } from './routes/settings/account'
+import { Route as SettingsAgentAccessRouteImport } from './routes/settings/agent-access'
+import { Route as SettingsDomainsRouteImport } from './routes/settings/domains'
+import { Route as SettingsKeysRouteImport } from './routes/settings/keys'
+import { Route as SettingsSuppressionsRouteImport } from './routes/settings/suppressions'
 import { Route as InboxMailboxIdThreadIdRouteImport } from './routes/inbox/$mailboxId.$threadId'
+import { Route as MailboxesMailboxIdIndexRouteImport } from './routes/mailboxes/$mailboxId/index'
+import { Route as MailboxesMailboxIdThreadIdRouteImport } from './routes/mailboxes/$mailboxId/$threadId'
+import { Route as MailboxesMailboxIdComposeRouteImport } from './routes/mailboxes/$mailboxId/compose'
+import { Route as MailboxesMailboxIdKeysRouteImport } from './routes/mailboxes/$mailboxId/keys'
 
-const SecurityRoute = SecurityRouteImport.update({
-  id: '/security',
-  path: '/security',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InboxRoute = InboxRouteImport.update({
-  id: '/inbox',
-  path: '/inbox',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DomainsRoute = DomainsRouteImport.update({
-  id: '/domains',
-  path: '/domains',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ConsentRoute = ConsentRouteImport.update({
-  id: '/consent',
-  path: '/consent',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AboutRoute = AboutRouteImport.update({
@@ -62,54 +42,29 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const ConsentRoute = ConsentRouteImport.update({
+  id: '/consent',
+  path: '/consent',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsIndexRoute = SettingsIndexRouteImport.update({
-  id: '/settings/',
-  path: '/settings/',
+const DomainsRoute = DomainsRouteImport.update({
+  id: '/domains',
+  path: '/domains',
   getParentRoute: () => rootRouteImport,
 } as any)
-const MailboxesIndexRoute = MailboxesIndexRouteImport.update({
-  id: '/mailboxes/',
-  path: '/mailboxes/',
+const InboxRoute = InboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => rootRouteImport,
 } as any)
-const InboxIndexRoute = InboxIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => InboxRoute,
-} as any)
-const SettingsSuppressionsRoute = SettingsSuppressionsRouteImport.update({
-  id: '/settings/suppressions',
-  path: '/settings/suppressions',
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsKeysRoute = SettingsKeysRouteImport.update({
-  id: '/settings/keys',
-  path: '/settings/keys',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsDomainsRoute = SettingsDomainsRouteImport.update({
-  id: '/settings/domains',
-  path: '/settings/domains',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsAgentAccessRoute = SettingsAgentAccessRouteImport.update({
-  id: '/settings/agent-access',
-  path: '/settings/agent-access',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsAccountRoute = SettingsAccountRouteImport.update({
-  id: '/settings/account',
-  path: '/settings/account',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const MailboxesMailboxIdRoute = MailboxesMailboxIdRouteImport.update({
-  id: '/mailboxes/$mailboxId',
-  path: '/mailboxes/$mailboxId',
+const SecurityRoute = SecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApproveIdRoute = ApproveIdRouteImport.update({
@@ -117,32 +72,77 @@ const ApproveIdRoute = ApproveIdRouteImport.update({
   path: '/approve/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InboxIndexRoute = InboxIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => InboxRoute,
+} as any)
+const MailboxesIndexRoute = MailboxesIndexRouteImport.update({
+  id: '/mailboxes/',
+  path: '/mailboxes/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MailboxesMailboxIdRoute = MailboxesMailboxIdRouteImport.update({
+  id: '/mailboxes/$mailboxId',
+  path: '/mailboxes/$mailboxId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsAccountRoute = SettingsAccountRouteImport.update({
+  id: '/settings/account',
+  path: '/settings/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsAgentAccessRoute = SettingsAgentAccessRouteImport.update({
+  id: '/settings/agent-access',
+  path: '/settings/agent-access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsDomainsRoute = SettingsDomainsRouteImport.update({
+  id: '/settings/domains',
+  path: '/settings/domains',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsKeysRoute = SettingsKeysRouteImport.update({
+  id: '/settings/keys',
+  path: '/settings/keys',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsSuppressionsRoute = SettingsSuppressionsRouteImport.update({
+  id: '/settings/suppressions',
+  path: '/settings/suppressions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InboxMailboxIdThreadIdRoute = InboxMailboxIdThreadIdRouteImport.update({
+  id: '/$mailboxId/$threadId',
+  path: '/$mailboxId/$threadId',
+  getParentRoute: () => InboxRoute,
+} as any)
 const MailboxesMailboxIdIndexRoute = MailboxesMailboxIdIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => MailboxesMailboxIdRoute,
 } as any)
-const MailboxesMailboxIdKeysRoute = MailboxesMailboxIdKeysRouteImport.update({
-  id: '/keys',
-  path: '/keys',
-  getParentRoute: () => MailboxesMailboxIdRoute,
-} as any)
-const MailboxesMailboxIdComposeRoute =
-  MailboxesMailboxIdComposeRouteImport.update({
-    id: '/compose',
-    path: '/compose',
-    getParentRoute: () => MailboxesMailboxIdRoute,
-  } as any)
 const MailboxesMailboxIdThreadIdRoute =
   MailboxesMailboxIdThreadIdRouteImport.update({
     id: '/$threadId',
     path: '/$threadId',
     getParentRoute: () => MailboxesMailboxIdRoute,
   } as any)
-const InboxMailboxIdThreadIdRoute = InboxMailboxIdThreadIdRouteImport.update({
-  id: '/$mailboxId/$threadId',
-  path: '/$mailboxId/$threadId',
-  getParentRoute: () => InboxRoute,
+const MailboxesMailboxIdComposeRoute =
+  MailboxesMailboxIdComposeRouteImport.update({
+    id: '/compose',
+    path: '/compose',
+    getParentRoute: () => MailboxesMailboxIdRoute,
+  } as any)
+const MailboxesMailboxIdKeysRoute = MailboxesMailboxIdKeysRouteImport.update({
+  id: '/keys',
+  path: '/keys',
+  getParentRoute: () => MailboxesMailboxIdRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -310,39 +310,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/security': {
-      id: '/security'
-      path: '/security'
-      fullPath: '/security'
-      preLoaderRoute: typeof SecurityRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/inbox': {
-      id: '/inbox'
-      path: '/inbox'
-      fullPath: '/inbox'
-      preLoaderRoute: typeof InboxRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/domains': {
-      id: '/domains'
-      path: '/domains'
-      fullPath: '/domains'
-      preLoaderRoute: typeof DomainsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/consent': {
-      id: '/consent'
-      path: '/consent'
-      fullPath: '/consent'
-      preLoaderRoute: typeof ConsentRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/about': {
@@ -352,74 +324,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/consent': {
+      id: '/consent'
+      path: '/consent'
+      fullPath: '/consent'
+      preLoaderRoute: typeof ConsentRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings/': {
-      id: '/settings/'
-      path: '/settings'
-      fullPath: '/settings/'
-      preLoaderRoute: typeof SettingsIndexRouteImport
+    '/domains': {
+      id: '/domains'
+      path: '/domains'
+      fullPath: '/domains'
+      preLoaderRoute: typeof DomainsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/mailboxes/': {
-      id: '/mailboxes/'
-      path: '/mailboxes'
-      fullPath: '/mailboxes/'
-      preLoaderRoute: typeof MailboxesIndexRouteImport
+    '/inbox': {
+      id: '/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof InboxRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/inbox/': {
-      id: '/inbox/'
-      path: '/'
-      fullPath: '/inbox/'
-      preLoaderRoute: typeof InboxIndexRouteImport
-      parentRoute: typeof InboxRoute
-    }
-    '/settings/suppressions': {
-      id: '/settings/suppressions'
-      path: '/settings/suppressions'
-      fullPath: '/settings/suppressions'
-      preLoaderRoute: typeof SettingsSuppressionsRouteImport
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings/keys': {
-      id: '/settings/keys'
-      path: '/settings/keys'
-      fullPath: '/settings/keys'
-      preLoaderRoute: typeof SettingsKeysRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings/domains': {
-      id: '/settings/domains'
-      path: '/settings/domains'
-      fullPath: '/settings/domains'
-      preLoaderRoute: typeof SettingsDomainsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings/agent-access': {
-      id: '/settings/agent-access'
-      path: '/settings/agent-access'
-      fullPath: '/settings/agent-access'
-      preLoaderRoute: typeof SettingsAgentAccessRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings/account': {
-      id: '/settings/account'
-      path: '/settings/account'
-      fullPath: '/settings/account'
-      preLoaderRoute: typeof SettingsAccountRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/mailboxes/$mailboxId': {
-      id: '/mailboxes/$mailboxId'
-      path: '/mailboxes/$mailboxId'
-      fullPath: '/mailboxes/$mailboxId'
-      preLoaderRoute: typeof MailboxesMailboxIdRouteImport
+    '/security': {
+      id: '/security'
+      path: '/security'
+      fullPath: '/security'
+      preLoaderRoute: typeof SecurityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/approve/$id': {
@@ -429,25 +366,81 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApproveIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/inbox/': {
+      id: '/inbox/'
+      path: '/'
+      fullPath: '/inbox/'
+      preLoaderRoute: typeof InboxIndexRouteImport
+      parentRoute: typeof InboxRoute
+    }
+    '/mailboxes/': {
+      id: '/mailboxes/'
+      path: '/mailboxes'
+      fullPath: '/mailboxes/'
+      preLoaderRoute: typeof MailboxesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mailboxes/$mailboxId': {
+      id: '/mailboxes/$mailboxId'
+      path: '/mailboxes/$mailboxId'
+      fullPath: '/mailboxes/$mailboxId'
+      preLoaderRoute: typeof MailboxesMailboxIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/account': {
+      id: '/settings/account'
+      path: '/settings/account'
+      fullPath: '/settings/account'
+      preLoaderRoute: typeof SettingsAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/agent-access': {
+      id: '/settings/agent-access'
+      path: '/settings/agent-access'
+      fullPath: '/settings/agent-access'
+      preLoaderRoute: typeof SettingsAgentAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/domains': {
+      id: '/settings/domains'
+      path: '/settings/domains'
+      fullPath: '/settings/domains'
+      preLoaderRoute: typeof SettingsDomainsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/keys': {
+      id: '/settings/keys'
+      path: '/settings/keys'
+      fullPath: '/settings/keys'
+      preLoaderRoute: typeof SettingsKeysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/suppressions': {
+      id: '/settings/suppressions'
+      path: '/settings/suppressions'
+      fullPath: '/settings/suppressions'
+      preLoaderRoute: typeof SettingsSuppressionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inbox/$mailboxId/$threadId': {
+      id: '/inbox/$mailboxId/$threadId'
+      path: '/$mailboxId/$threadId'
+      fullPath: '/inbox/$mailboxId/$threadId'
+      preLoaderRoute: typeof InboxMailboxIdThreadIdRouteImport
+      parentRoute: typeof InboxRoute
+    }
     '/mailboxes/$mailboxId/': {
       id: '/mailboxes/$mailboxId/'
       path: '/'
       fullPath: '/mailboxes/$mailboxId/'
       preLoaderRoute: typeof MailboxesMailboxIdIndexRouteImport
-      parentRoute: typeof MailboxesMailboxIdRoute
-    }
-    '/mailboxes/$mailboxId/keys': {
-      id: '/mailboxes/$mailboxId/keys'
-      path: '/keys'
-      fullPath: '/mailboxes/$mailboxId/keys'
-      preLoaderRoute: typeof MailboxesMailboxIdKeysRouteImport
-      parentRoute: typeof MailboxesMailboxIdRoute
-    }
-    '/mailboxes/$mailboxId/compose': {
-      id: '/mailboxes/$mailboxId/compose'
-      path: '/compose'
-      fullPath: '/mailboxes/$mailboxId/compose'
-      preLoaderRoute: typeof MailboxesMailboxIdComposeRouteImport
       parentRoute: typeof MailboxesMailboxIdRoute
     }
     '/mailboxes/$mailboxId/$threadId': {
@@ -457,12 +450,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MailboxesMailboxIdThreadIdRouteImport
       parentRoute: typeof MailboxesMailboxIdRoute
     }
-    '/inbox/$mailboxId/$threadId': {
-      id: '/inbox/$mailboxId/$threadId'
-      path: '/$mailboxId/$threadId'
-      fullPath: '/inbox/$mailboxId/$threadId'
-      preLoaderRoute: typeof InboxMailboxIdThreadIdRouteImport
-      parentRoute: typeof InboxRoute
+    '/mailboxes/$mailboxId/compose': {
+      id: '/mailboxes/$mailboxId/compose'
+      path: '/compose'
+      fullPath: '/mailboxes/$mailboxId/compose'
+      preLoaderRoute: typeof MailboxesMailboxIdComposeRouteImport
+      parentRoute: typeof MailboxesMailboxIdRoute
+    }
+    '/mailboxes/$mailboxId/keys': {
+      id: '/mailboxes/$mailboxId/keys'
+      path: '/keys'
+      fullPath: '/mailboxes/$mailboxId/keys'
+      preLoaderRoute: typeof MailboxesMailboxIdKeysRouteImport
+      parentRoute: typeof MailboxesMailboxIdRoute
     }
   }
 }

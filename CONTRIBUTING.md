@@ -6,7 +6,7 @@ not "does it preserve a public API."
 
 ## Dev setup
 
-Requires Node `>=22.12.0` (`engines.node` in `package.json`) and pnpm `11.1.1`
+Requires Node `>=22.19.0` (`engines.node` in `package.json`) and pnpm `11.1.1`
 (`packageManager` in `package.json` — use Corepack or install that version directly).
 
 ```bash
@@ -28,7 +28,7 @@ Run the same checks CI runs (`.github/workflows/ci.yml`):
 ```bash
 pnpm run typecheck   # tsc --noEmit
 pnpm run lint         # biome lint .
-pnpm test             # vitest run, via @cloudflare/vitest-pool-workers (Workers runtime)
+pnpm test             # vitest run, via @cloudflare/vitest-plugin (Workers runtime)
 pnpm run build        # production build (client + SSR)
 ```
 

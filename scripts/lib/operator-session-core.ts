@@ -417,8 +417,7 @@ export function parseD1Changes(stdout: string): number | undefined {
 
 /** The response shape of POST /api/auth/pairing (mirrors src/api/better-auth.ts). */
 export type PairingResult =
-	| { ok: true; claim: "linked" | "already_owner" }
-	| { ok: false; claim: string };
+	{ ok: true; claim: "linked" | "already_owner" } | { ok: false; claim: string };
 
 export function parsePairingResult(body: string): PairingResult | undefined {
 	try {

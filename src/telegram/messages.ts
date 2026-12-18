@@ -30,11 +30,7 @@ export type MailboxMessage = {
 
 /** Exactly the verbs the DO implements; anything else is a typo, not a feature. */
 export type MailboxMessageAction =
-	| "mark_read"
-	| "mark_unread"
-	| "archive"
-	| "trash"
-	| "restore_inbox";
+	"mark_read" | "mark_unread" | "archive" | "trash" | "restore_inbox";
 
 export async function fetchMailboxMessage(
 	env: Env,

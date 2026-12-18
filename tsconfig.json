@@ -9,7 +9,7 @@
 		},
 		"lib": ["ES2022", "DOM", "DOM.Iterable"],
 		"types": [
-			"@cloudflare/vitest-pool-workers/types",
+			"@cloudflare/vitest-plugin/types",
 			"./worker-configuration.d.ts",
 			"node",
 			"vite/client"

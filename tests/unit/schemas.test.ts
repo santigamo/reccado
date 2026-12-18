@@ -180,15 +180,12 @@ describe("createRoutingRuleSchema", () => {
 });
 
 describe("messageActionSchema", () => {
-	it.each([
-		"mark_read",
-		"mark_unread",
-		"archive",
-		"trash",
-		"restore_inbox",
-	])("accepts the %s action", (action) => {
-		expect(messageActionSchema.parse({ action })).toEqual({ action });
-	});
+	it.each(["mark_read", "mark_unread", "archive", "trash", "restore_inbox"])(
+		"accepts the %s action",
+		(action) => {
+			expect(messageActionSchema.parse({ action })).toEqual({ action });
+		},
+	);
 
 	it("rejects an unknown action", () => {
 		expect(() => messageActionSchema.parse({ action: "delete_forever" })).toThrow();

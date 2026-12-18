@@ -56,8 +56,7 @@ const DOMAIN_RE = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/
 const LABEL_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i;
 
 export type AddDomainMode =
-	| { kind: "new" }
-	| { kind: "rerun"; domain: string; initialPolicy?: DmarcPolicy | null };
+	{ kind: "new" } | { kind: "rerun"; domain: string; initialPolicy?: DmarcPolicy | null };
 
 type Phase =
 	| { kind: "pick" }

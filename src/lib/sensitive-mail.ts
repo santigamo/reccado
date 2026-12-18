@@ -211,7 +211,7 @@ export function redactSensitive(
 				for (const span of spans) {
 					if (span.end <= cursor) continue;
 					const start = Math.max(span.start, cursor);
-					out += piece.slice(cursor, start) + "••••••";
+					out += `${piece.slice(cursor, start)}••••••`;
 					cursor = span.end;
 					redactions++;
 				}

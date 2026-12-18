@@ -93,7 +93,7 @@ Note: the v1 review file was not present at the task's in-worktree path because 
 
 10. Dependencies - ADDRESSED
 
-   The dependency plan (`pnpm add agents @modelcontextprotocol/sdk`) and build/typecheck/typegen validation are sufficient. Use the repo's current verified typegen command (`pnpm wrangler types --env dev`) in the actual gate.
+The dependency plan (`pnpm add agents @modelcontextprotocol/sdk`) and build/typecheck/typegen validation are sufficient. Use the repo's current verified typegen command (`pnpm wrangler types --env dev`) in the actual gate.
 
 ## NEW Issues Found in v2
 

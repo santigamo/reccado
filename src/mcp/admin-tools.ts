@@ -377,7 +377,7 @@ async function runIntent(
 	if (existing) {
 		audit.intentId = existing;
 		const row = await getApproval(env.INDEX_DB, existing);
-		if (!row || row.origin !== "mcp" || !kinds.includes(row.kind)) throw new Error("not_found");
+		if (row?.origin !== "mcp" || !kinds.includes(row.kind)) throw new Error("not_found");
 		// Only the principal that created an intent may read its status/result.
 		if ((row.token_sub ?? null) !== (auth.tokenSub ?? null)) throw new Error("not_found");
 		return intentResponse(env, retry ? flow : undefined, retry ? ctx : undefined, {

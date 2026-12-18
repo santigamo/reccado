@@ -54,7 +54,7 @@ HTML pipeline that `/messages/:id/html` already implements. Do not start this on
 
 **The gap.** The download half shipped: a card names each file (`contrato.pdf (240 KB)`)
 and a `📎 Adjuntos` button pushes them into the chat as documents (`src/telegram/attachments.ts`).
-Sending one *out* is still impossible, so a reply that needs a file still has to be
+Sending one _out_ is still impossible, so a reply that needs a file still has to be
 written somewhere else.
 
 **Why it was cut rather than half-built.** `outbound_drafts` has no attachment model at

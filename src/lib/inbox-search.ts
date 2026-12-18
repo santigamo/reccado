@@ -101,8 +101,7 @@ export function withoutCompose(search: InboxSearch): InboxSearch {
 }
 
 export type InboxFolder =
-	| Folder
-	| { key: "approvals"; label: string; state: null; kind: "approvals" };
+	Folder | { key: "approvals"; label: string; state: null; kind: "approvals" };
 
 export const APPROVALS_FOLDER: InboxFolder = {
 	key: "approvals",
