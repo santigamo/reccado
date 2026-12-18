@@ -866,6 +866,11 @@ export async function approveIntent(
 	if (row.token_sub && row.token_sub !== input.approver) {
 		return { ...(await getIntentStatus(env, input.id)), error: "forbidden" };
 	}
+	// A kind whose execute result carries a one-time secret must be approved on the web page,
+	// where the owner's HTTP response can show it once; an inline MCP approval would discard it.
+	if (input.channel === "mcp_client" && controlPlaneKind(row.kind)?.redact) {
+		return { ...(await getIntentStatus(env, input.id)), error: "forbidden" };
+	}
 	// The owner a control-plane change executes as: the web approver.
 	const actorUserId = input.approver;
 	if (row.kind === "send") {

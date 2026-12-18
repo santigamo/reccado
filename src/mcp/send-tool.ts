@@ -53,9 +53,9 @@ export function registerSendTool(
 				const mailbox = await getMailboxForOwner(env.INDEX_DB, params.mailboxId, auth.email);
 				if (!mailbox) throw new Error("not_found");
 				const retry = ctx ? resolveIntentRetry(ctx) : undefined;
-				if (retry && params.intentId && retry !== params.intentId)
+				if (retry && params.intentId && retry.intentId !== params.intentId)
 					throw new Error("invalid_request_state");
-				intentId = retry ?? params.intentId;
+				intentId = retry?.intentId ?? params.intentId;
 				if (intentId) {
 					const row = await getApproval(env.INDEX_DB, intentId);
 					if (
@@ -66,7 +66,7 @@ export function registerSendTool(
 					)
 						throw new Error("not_found");
 					if ((row.token_sub ?? null) !== (auth.tokenSub ?? null)) throw new Error("not_found");
-					return await intentResponse(env, flow, ctx, {
+					return await intentResponse(env, retry ? flow : undefined, retry ? ctx : undefined, {
 						intentId,
 						expiresAt: row.expires_at,
 						origin,

@@ -23,7 +23,7 @@ import migrationAudit from "../../migrations/d1/0025_outbound_audit.sql?raw";
 import migrationApprovalMeta from "../../migrations/d1/0026_approval_metadata.sql?raw";
 import migrationIntentPayload from "../../migrations/d1/0027_intent_payload.sql?raw";
 import migrationPendingUnique from "../../migrations/d1/0028_approval_pending_unique.sql?raw";
-import { McpServer, type ServerContext } from "@modelcontextprotocol/server";
+import { createMcpHandler, McpServer, type ServerContext } from "@modelcontextprotocol/server";
 import { insertMailbox } from "#/db/d1";
 import { listApiKeyEvents } from "#/do/transactional-key-ops";
 import { mailboxStub } from "#/lib/mailbox-stub";
@@ -309,6 +309,12 @@ describe("mcp admin tools", () => {
 			expect(JSON.stringify(first)).toContain("mcp-modern.example");
 			expect(JSON.stringify(first)).toContain("zone-modern");
 			expect(JSON.stringify(first)).not.toContain(`/approve/${state.intentId}`);
+			const polled = await handler({ intentId: state.intentId }, context());
+			expect(polled.resultType).toBeUndefined();
+			expect(polled.structuredContent).toMatchObject({
+				status: "pending",
+				intentId: state.intentId,
+			});
 			const pending = await handler(args, context(state));
 			expect(pending.structuredContent).toMatchObject({
 				status: "pending",
@@ -380,11 +386,73 @@ describe("mcp admin tools", () => {
 				intentId: state.intentId,
 				approvalUrl: `${ORIGIN}/approve/${state.intentId}`,
 			});
+			const urlStateFormAttempt = await handler(
+				args,
+				context(state, {
+					capabilities: urlCapabilities,
+					inputResponses: {
+						approval: { action: "accept", content: { decision: "approve" } },
+					},
+				}),
+			);
+			expect(urlStateFormAttempt.structuredContent).toMatchObject({
+				status: "pending",
+				intentId: state.intentId,
+			});
+			expect(
+				await db
+					.prepare("SELECT decision, consumed_at FROM approvals WHERE token = ?")
+					.bind(state.intentId)
+					.first(),
+			).toEqual({ decision: null, consumed_at: null });
 			expect((await approve(owner, state.intentId)).status).toBe("executed");
 			const done = await handler(args, context(state, { capabilities: urlCapabilities }));
 			expect(done.structuredContent).toMatchObject({
 				status: "executed",
 				intentId: state.intentId,
+			});
+		} finally {
+			notify.mockRestore();
+		}
+	});
+
+	it("treats bare elicitation {} as form and falls back to pending JSON with no elicitation capability", async () => {
+		const email = "modern-caps-admin@example.com";
+		const owner = await registerOwner(email);
+		const auth = {
+			userId: owner.userId,
+			email,
+			owners: [email],
+			scopes: new Set(ADMIN),
+			oauthClientId: "client",
+			tokenSub: owner.userId,
+			tokenJti: "jti",
+		};
+		const { handler } = await handlerFor("manage_domain", auth, "modern");
+		const notify = vi
+			.spyOn(notification, "notifyIntentCreated")
+			.mockRejectedValue(new Error("offline"));
+		try {
+			const bare = await handler(
+				{ action: "add", domain: "mcp-bare-cap.example", zoneId: "zone-bare" },
+				context(undefined, { capabilities: { elicitation: {} } }),
+			);
+			expect(bare.resultType).toBe("input_required");
+			expect(
+				(
+					bare as unknown as {
+						inputRequests: { approval: { params: { mode: string } } };
+					}
+				).inputRequests.approval.params.mode,
+			).toBe("form");
+			const noCap = await handler(
+				{ action: "add", domain: "mcp-no-cap.example", zoneId: "zone-none" },
+				context(undefined, { capabilities: {} }),
+			);
+			expect(noCap.resultType).toBeUndefined();
+			expect(noCap.structuredContent).toMatchObject({
+				status: "pending",
+				approvalUrl: expect.stringContaining("/approve/"),
 			});
 		} finally {
 			notify.mockRestore();
@@ -458,6 +526,97 @@ describe("mcp admin tools", () => {
 				)
 			).json()) as { keys?: unknown[] };
 			expect(keys.keys ?? []).toHaveLength(0);
+		} finally {
+			notify.mockRestore();
+		}
+	});
+
+	it("keeps secret-revealing kinds pending over the modern wire when the client only declares form", async () => {
+		const email = "modern-secret-wire@example.com";
+		const owner = await registerOwner(email);
+		const auth = {
+			userId: owner.userId,
+			email,
+			owners: [email],
+			scopes: new Set([...ADMIN, "keys:write"]),
+			oauthClientId: "client",
+			tokenSub: owner.userId,
+			tokenJti: "jti",
+		};
+		await insertMailbox(db, {
+			mailbox_id: "mbx_form_secret_wire",
+			primary_address: "form-secret-wire@mcp-kinds.example",
+			display_name: null,
+			status: "active",
+			owner_email: email,
+		});
+		const codec = await makeIntentCodec(TEST_SECRET, owner.userId);
+		const handler = createMcpHandler(
+			(context) => {
+				const server = new McpServer(
+					{ name: "test", version: "1" },
+					{ requestState: { verify: codec.verify } },
+				);
+				registerTools(server, env as Env, auth as never, "http://localhost", {
+					era: context.era,
+					codec,
+				});
+				return server;
+			},
+			{ legacy: "stateless" },
+		);
+		const notify = vi
+			.spyOn(notification, "notifyIntentCreated")
+			.mockRejectedValue(new Error("offline"));
+		try {
+			const response = await handler.fetch(
+				new Request("http://localhost/mcp", {
+					method: "POST",
+					headers: {
+						"content-type": "application/json",
+						accept: "application/json, text/event-stream",
+						"mcp-protocol-version": "2026-07-28",
+						"mcp-method": "tools/call",
+						"mcp-name": "manage_api_key",
+					},
+					body: JSON.stringify({
+						jsonrpc: "2.0",
+						id: 1,
+						method: "tools/call",
+						params: {
+							name: "manage_api_key",
+							arguments: {
+								action: "create",
+								mailboxId: "mbx_form_secret_wire",
+								body: {
+									environment: "test",
+									sender: "form-secret-wire@mcp-kinds.example",
+									scopes: ["transactional:status"],
+								},
+							},
+							_meta: {
+								"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+								"io.modelcontextprotocol/clientCapabilities": {
+									elicitation: { form: {} },
+								},
+							},
+						},
+					}),
+				}),
+			);
+			expect(response.status, await response.clone().text()).toBe(200);
+			const text = await response.text();
+			const data = text.startsWith("event:") ? text.match(/^data: (.+)$/m)?.[1] : text;
+			const parsed = JSON.parse(data ?? "") as {
+				error?: unknown;
+				result?: { resultType?: string; structuredContent?: Record<string, unknown> };
+			};
+			expect(parsed.error).toBeUndefined();
+			expect(parsed.result?.resultType).not.toBe("input_required");
+			expect(parsed.result?.structuredContent).toMatchObject({
+				status: "pending",
+				approvalUrl: expect.stringContaining("/approve/"),
+			});
 		} finally {
 			notify.mockRestore();
 		}

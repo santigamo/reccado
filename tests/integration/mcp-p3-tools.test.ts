@@ -754,7 +754,7 @@ describe("MCP P3 tools", () => {
 		const registered = serverFor(drafter)._registeredTools.manage_draft_attachments as unknown as {
 			description?: string;
 		};
-		expect(registered.description).toContain("approval page lists every file");
+		expect(registered.description).toContain("approval lists every file");
 
 		const added = await callTool(drafter, "manage_draft_attachments", {
 			mailboxId: id,

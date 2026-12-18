@@ -73,7 +73,7 @@ const TOOLS: Record<
 	},
 	manage_domain: {
 		description:
-			"Add, provision, update or disable a domain. update applies immediately (undoable with `restore`); add, provision and disable need the owner's approval on the web approval page.",
+			"Add, provision, update or disable a domain. update applies immediately (undoable with `restore`); add, provision and disable need the owner's approval (inline in the client or on the web approval page).",
 		actions: {
 			add: {
 				kind: "domain_add",
@@ -111,7 +111,7 @@ const TOOLS: Record<
 	},
 	manage_routing: {
 		description:
-			"Add/remove aliases, upsert/remove routing rules, and ask Cloudflare to deliver an address to this Reccado (route_address). Alias and rule changes apply immediately, except a forward rule whose destination is outside the owner's domains. route_address always needs the owner's approval on the web approval page: it creates one Cloudflare Email Routing rule for an existing active mailbox/alias address and never changes or deletes an existing rule; after approval the status result says created, already routed, or why it was refused (detail.reason/message/remedy).",
+			"Add/remove aliases, upsert/remove routing rules, and ask Cloudflare to deliver an address to this Reccado (route_address). Alias and rule changes apply immediately, except a forward rule whose destination is outside the owner's domains. route_address always needs the owner's approval (inline in the client or on the web approval page): it creates one Cloudflare Email Routing rule for an existing active mailbox/alias address and never changes or deletes an existing rule; after approval the status result says created, already routed, or why it was refused (detail.reason/message/remedy).",
 		actions: {
 			alias_add: { kind: "alias_add", schema: obj({ aliasAddress: z.string().min(3), mailboxId }) },
 			alias_remove: { kind: "alias_remove", schema: obj({ aliasAddress: z.string().min(3) }) },
@@ -369,8 +369,8 @@ async function runIntent(
 	pruneRates(rates);
 	const retry = ctx ? resolveIntentRetry(ctx) : undefined;
 	const given = typeof params.intentId === "string" ? params.intentId : undefined;
-	if (retry && given && retry !== given) throw new Error("invalid_request_state");
-	const existing = retry ?? given;
+	if (retry && given && retry.intentId !== given) throw new Error("invalid_request_state");
+	const existing = retry?.intentId ?? given;
 	const message = `Revisa y aprueba el cambio en ${new URL(origin).host}`;
 	const transform = (status: Record<string, unknown>) =>
 		stripSecrets(status) as Record<string, unknown>;
@@ -380,7 +380,7 @@ async function runIntent(
 		if (row?.origin !== "mcp" || !kinds.includes(row.kind)) throw new Error("not_found");
 		// Only the principal that created an intent may read its status/result.
 		if ((row.token_sub ?? null) !== (auth.tokenSub ?? null)) throw new Error("not_found");
-		return intentResponse(env, flow, ctx, {
+		return intentResponse(env, retry ? flow : undefined, retry ? ctx : undefined, {
 			intentId: existing,
 			expiresAt: row.expires_at,
 			origin,
@@ -601,7 +601,7 @@ export function registerAdminTools(
 		);
 	single(
 		"remove_suppression",
-		"Remove an address from a mailbox's suppression list. Needs the owner's approval on the web approval page.",
+		"Remove an address from a mailbox's suppression list. Needs the owner's approval (inline in the client or on the web approval page).",
 		"suppression_remove",
 		{
 			mailboxId,

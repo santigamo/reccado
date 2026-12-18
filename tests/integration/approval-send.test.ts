@@ -40,7 +40,7 @@ import migrationIntentPayload from "../../migrations/d1/0027_intent_payload.sql?
 import migrationPendingUnique from "../../migrations/d1/0028_approval_pending_unique.sql?raw";
 import { McpServer, createMcpHandler, type ServerContext } from "@modelcontextprotocol/server";
 import { registerSendTool } from "../../src/mcp/send-tool";
-import { makeIntentCodec } from "../../src/mcp/intent-flow";
+import { approvalFormMessage, makeIntentCodec } from "../../src/mcp/intent-flow";
 import * as notification from "../../src/telegram/notify";
 import { vi } from "vitest";
 import { applyMigrations } from "../helpers/migrations";
@@ -313,6 +313,83 @@ async function mcpDraft(bodyText: string) {
 	return { mailboxId, draftId: id, payloadHash: frozen.payload_hash ?? "", stub };
 }
 
+async function wireSendFixture(email: string, bodyText: string) {
+	const owner = await registerOwner(email);
+	const draft = await mcpDraft(bodyText);
+	await db
+		.prepare("UPDATE mailboxes SET owner_email = ? WHERE mailbox_id = ?")
+		.bind(email, draft.mailboxId)
+		.run();
+	const auth = {
+		userId: owner.userId,
+		email,
+		scopes: new Set(["mail:send"]),
+		oauthClientId: "client",
+		tokenSub: owner.userId,
+		tokenJti: "jti",
+	};
+	const codec = await makeIntentCodec(TEST_SECRET, owner.userId);
+	const handler = createMcpHandler(
+		(context) => {
+			const server = new McpServer(
+				{ name: "test", version: "1" },
+				{ requestState: { verify: codec.verify } },
+			);
+			registerSendTool(server, env as Env, auth, "http://localhost", {
+				era: context.era,
+				codec,
+			});
+			return server;
+		},
+		{ legacy: "stateless" },
+	);
+	const callSend = async (
+		options: {
+			arguments?: Record<string, unknown>;
+			params?: Record<string, unknown>;
+			capabilities?: Record<string, unknown>;
+		} = {},
+	) => {
+		const response = await handler.fetch(
+			new Request("http://localhost/mcp", {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					accept: "application/json, text/event-stream",
+					"mcp-protocol-version": "2026-07-28",
+					"mcp-method": "tools/call",
+					"mcp-name": "send",
+				},
+				body: JSON.stringify({
+					jsonrpc: "2.0",
+					id: 1,
+					method: "tools/call",
+					params: {
+						name: "send",
+						arguments: {
+							mailboxId: draft.mailboxId,
+							draftId: draft.draftId,
+							...options.arguments,
+						},
+						...options.params,
+						_meta: {
+							"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+							"io.modelcontextprotocol/clientCapabilities": options.capabilities ?? {
+								elicitation: { form: {} },
+							},
+						},
+					},
+				}),
+			}),
+		);
+		expect(response.status, await response.clone().text()).toBe(200);
+		const text = await response.text();
+		const data = text.startsWith("event:") ? text.match(/^data: (.+)$/m)?.[1] : text;
+		return JSON.parse(data ?? "") as { result?: Record<string, unknown>; error?: unknown };
+	};
+	return { owner, draft, auth, codec, callSend };
+}
+
 async function messageCount(stub: DurableObjectStub): Promise<number> {
 	return runInDurableObject(
 		stub,
@@ -373,7 +450,9 @@ describe("mcp send approval", () => {
 			},
 			{ legacy: "stateless" },
 		);
-		const state = await codec.mint({ intentId: "intent" }, { mcpReq: {} } as ServerContext);
+		const state = await codec.mint({ intentId: "intent", mode: "url", payloadHash: "" }, {
+			mcpReq: {},
+		} as ServerContext);
 		const response = await handler.fetch(
 			new Request("http://localhost/mcp", {
 				method: "POST",
@@ -679,6 +758,132 @@ describe("mcp send approval", () => {
 		expect(await sentRows(draft.draftId)).toHaveLength(1);
 	});
 
+	it("falls back to pending JSON over the wire without elicitation and does not re-elicit intentId polls", async () => {
+		const { draft, callSend } = await wireSendFixture(
+			"mcp-http-nocap@example.com",
+			"sin elicitation",
+		);
+		const initial = await callSend({ capabilities: {} });
+		expect(initial.error).toBeUndefined();
+		const pending = initial.result?.structuredContent as {
+			status: string;
+			intentId: string;
+			approvalUrl: string;
+		};
+		expect(pending).toMatchObject({
+			status: "pending",
+			approvalUrl: expect.stringContaining(`/approve/${pending.intentId}`),
+		});
+		const polled = await callSend({
+			arguments: { intentId: pending.intentId },
+			capabilities: { elicitation: { form: {} } },
+		});
+		expect(polled.error).toBeUndefined();
+		expect(polled.result?.resultType).not.toBe("input_required");
+		expect(polled.result?.structuredContent).toMatchObject({
+			status: "pending",
+			intentId: pending.intentId,
+		});
+		expect(await messageCount(draft.stub)).toBe(0);
+	});
+
+	it("handles bare elicitation {}, malformed, cancel and decline retries over the wire", async () => {
+		const { draft, callSend, codec } = await wireSendFixture(
+			"mcp-http-bare@example.com",
+			"bare capability",
+		);
+		const first = await callSend({ capabilities: { elicitation: {} } });
+		expect(first.result?.resultType).toBe("input_required");
+		const state = first.result?.requestState as string;
+		const decoded = await codec.verify(state, { mcpReq: {} } as ServerContext);
+		expect(decoded).toMatchObject({
+			mode: "form",
+			payloadHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+		});
+		const malformed = await callSend({
+			capabilities: { elicitation: {} },
+			params: {
+				requestState: state,
+				inputResponses: {
+					approval: {
+						method: "elicitation/create",
+						result: { action: "accept", content: { decision: "approve" } },
+					},
+				},
+			},
+		});
+		expect(malformed.result?.structuredContent).toMatchObject({ status: "pending" });
+		const invalidContent = await callSend({
+			capabilities: { elicitation: {} },
+			params: {
+				requestState: state,
+				inputResponses: { approval: { action: "accept", content: { decision: "maybe" } } },
+			},
+		});
+		expect(invalidContent.result?.structuredContent).toMatchObject({ status: "pending" });
+		const cancelled = await callSend({
+			capabilities: { elicitation: {} },
+			params: {
+				requestState: state,
+				inputResponses: { approval: { action: "cancel" } },
+			},
+		});
+		expect(cancelled.result?.structuredContent).toMatchObject({ status: "pending" });
+		expect(await messageCount(draft.stub)).toBe(0);
+		const declined = await callSend({
+			capabilities: { elicitation: {} },
+			params: {
+				requestState: state,
+				inputResponses: { approval: { action: "decline" } },
+			},
+		});
+		expect(declined.result?.structuredContent).toMatchObject({ status: "denied" });
+		expect(await messageCount(draft.stub)).toBe(0);
+	});
+
+	it("refuses inline approval when the draft or the bound payload hash changed", async () => {
+		const stale = await wireSendFixture("mcp-http-stale@example.com", "stale draft");
+		const first = await stale.callSend();
+		const staleState = first.result?.requestState as string;
+		await stale.draft.stub.fetch(`https://mailbox-do/drafts/${stale.draft.draftId}`, {
+			method: "PATCH",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ bodyText: "changed" }),
+		});
+		const staleResult = await stale.callSend({
+			params: {
+				requestState: staleState,
+				inputResponses: { approval: { action: "accept", content: { decision: "approve" } } },
+			},
+		});
+		expect(staleResult.result?.structuredContent).toMatchObject({ status: "stale" });
+		expect(await messageCount(stale.draft.stub)).toBe(0);
+
+		const bound = await wireSendFixture("mcp-http-bound@example.com", "bound payload");
+		const boundFirst = await bound.callSend();
+		const boundState = await bound.codec.verify(
+			boundFirst.result?.requestState as string,
+			{ mcpReq: {} } as ServerContext,
+		);
+		await db
+			.prepare("UPDATE approvals SET payload_hash = ? WHERE token = ?")
+			.bind("b".repeat(64), boundState.intentId)
+			.run();
+		const boundResult = await bound.callSend({
+			params: {
+				requestState: boundFirst.result?.requestState as string,
+				inputResponses: { approval: { action: "accept", content: { decision: "approve" } } },
+			},
+		});
+		expect(boundResult.result?.structuredContent).toMatchObject({ status: "stale" });
+		const row = await db
+			.prepare("SELECT decision, consumed_at FROM approvals WHERE token = ?")
+			.bind(boundState.intentId)
+			.first();
+		expect(row).toEqual({ decision: null, consumed_at: null });
+		expect(await messageCount(bound.draft.stub)).toBe(0);
+	});
+
 	it("denies an intent when the inline form decision is deny", async () => {
 		const owner = await registerOwner("mcp-form-deny@example.com");
 		const draft = await mcpDraft("deny");
@@ -754,6 +959,41 @@ describe("mcp send approval", () => {
 		expect(html).not.toContain("<script");
 		expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
 		expect(html).not.toContain(AGENT_SUMMARY);
+	});
+
+	it("keeps warnings and attachments in the inline form message when long fields truncate", () => {
+		const message = approvalFormMessage(
+			{
+				id: "intent",
+				kind: "send",
+				status: "pending",
+				title: "Revisar envío",
+				fields: [
+					{ label: "Para", value: "a".repeat(4_000) },
+					{ label: "Asunto", value: "b".repeat(4_000) },
+					{ label: "Mensaje", value: "c".repeat(10_000) },
+					{
+						label: "Adjuntos",
+						value: `factura.pdf · application/pdf · 12 KB · sha256 ${"f".repeat(64)}`,
+					},
+				],
+				warnings: [
+					{
+						code: "never_seen_recipient",
+						message: "Nunca has intercambiado correo con stranger@example.net en este buzón.",
+						address: "stranger@example.net",
+					},
+				],
+				payloadHash: "a".repeat(64),
+				expiresAt: new Date(Date.now() + 60_000).toISOString(),
+			},
+			`${ORIGIN}/approve/intent`,
+		);
+		expect(message).toContain("Avisos:");
+		expect(message).toContain("stranger@example.net");
+		expect(message).toContain("Adjuntos:");
+		expect(message).toContain("factura.pdf");
+		expect(message).toContain("Detalle completo:");
 	});
 
 	it("refuses web confirm-send and a telegram-mode confirm, and sends once on web approval", async () => {

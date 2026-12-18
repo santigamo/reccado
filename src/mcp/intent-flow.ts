@@ -13,31 +13,40 @@ import {
 	approveIntent,
 	buildApprovalUrl,
 	denyIntent,
-	getIntentCard,
 	getIntentStatus,
+	getIntentView,
 	type IntentView,
 } from "../lib/approvals";
-import { MCP_INTENT_TTL_MS } from "../lib/control-plane-intents";
+import { controlPlaneKind, MCP_INTENT_TTL_MS } from "../lib/control-plane-intents";
 import { hmacSha256 } from "../lib/crypto";
 import { mcpToolResultJson } from "./errors";
 
+export type IntentRequestState = {
+	intentId: string;
+	mode: "form" | "url";
+	payloadHash: string;
+};
+
 export type IntentFlow = {
 	era: "legacy" | "modern";
-	codec: RequestStateCodec<{ intentId: string }>;
+	codec: RequestStateCodec<IntentRequestState>;
 };
 
 const ApprovalDecisionSchema = z.object({ decision: z.enum(["approve", "deny"]) });
 const FORM_FIELD_LIMIT = 4_000;
 const FORM_TOTAL_LIMIT = 8_000;
-/** Kinds whose one-time secret is shown only in the owner's web approve response. */
-const WEB_ONLY_APPROVAL_KINDS = new Set(["api_key_create", "api_key_rotate", "api_key_scopes"]);
 
 export async function makeIntentCodec(secret: string, principal: string) {
-	return createRequestStateCodec<{ intentId: string }>({
+	return createRequestStateCodec<IntentRequestState>({
 		key: await hmacSha256(secret, "mcp-request-state.v1"),
 		bind: () => principal,
 		ttlSeconds: Math.floor(MCP_INTENT_TTL_MS / 1000),
 	});
+}
+
+/** Kinds whose one-time secret is shown only in the owner's web approve response. */
+function webOnlyApproval(kind: string): boolean {
+	return Boolean(controlPlaneKind(kind)?.redact);
 }
 
 /** Which elicitation mode the request's client capabilities cover (modern envelope only). */
@@ -63,21 +72,33 @@ function clip(value: string, limit: number): string {
 /** Server-rendered summary shown in an inline form approval (never agent-authored text). */
 export function approvalFormMessage(view: IntentView, approvalUrl: string): string {
 	const lines = [view.title];
-	for (const field of view.fields) {
-		if (field.label === "HTML") {
-			lines.push("HTML: versión formateada incluida");
-			continue;
-		}
-		lines.push(`${field.label}: ${clip(field.value, FORM_FIELD_LIMIT)}`);
-	}
 	if (view.warnings.length > 0) {
 		lines.push("Avisos:", ...view.warnings.map((warning) => `- ${warning.message}`));
 	}
-	let text = lines.join("\n\n");
-	if (text.length > FORM_TOTAL_LIMIT) {
-		text = `${text.slice(0, FORM_TOTAL_LIMIT)}…\n\nDetalle completo: ${approvalUrl}`;
+	const attachments = view.fields.filter((field) => field.label === "Adjuntos");
+	for (const field of attachments) lines.push(`${field.label}: ${field.value}`);
+	const remaining = view.fields.filter((field) => field.label !== "Adjuntos");
+	const body: string[] = [];
+	let used = lines.join("\n\n").length;
+	const footer = `\n\nDetalle completo: ${approvalUrl}`;
+	let truncated = false;
+	for (const field of remaining) {
+		const line =
+			field.label === "HTML"
+				? "HTML: versión formateada incluida"
+				: `${field.label}: ${clip(field.value, FORM_FIELD_LIMIT)}`;
+		const cost = (body.length > 0 ? 2 : 0) + line.length;
+		if (used + cost > FORM_TOTAL_LIMIT - footer.length) {
+			const left = FORM_TOTAL_LIMIT - footer.length - used - (body.length > 0 ? 2 : 0);
+			if (left > 0) body.push(clip(line, left));
+			truncated = true;
+			break;
+		}
+		body.push(line);
+		used += cost;
 	}
-	return text;
+	const text = [lines.join("\n\n"), ...body].filter(Boolean).join("\n\n");
+	return truncated ? `${text}${footer}` : text;
 }
 
 function pendingToolResult(input: { intentId: string; expiresAt: string; approvalUrl: string }) {
@@ -99,12 +120,16 @@ export async function respondWithIntent(
 		message: string;
 		formMessage: string;
 		formAllowed: boolean;
+		payloadHash: string;
 	},
 ) {
 	if (flow.era === "legacy") return pendingToolResult(input);
 	const mode = elicitationModeFor(ctx, input.formAllowed);
 	if (!mode) return pendingToolResult(input);
-	const requestState = await flow.codec.mint({ intentId: input.intentId }, ctx);
+	const requestState = await flow.codec.mint(
+		{ intentId: input.intentId, mode, payloadHash: input.payloadHash },
+		ctx,
+	);
 	if (mode === "form")
 		return inputRequired({
 			inputRequests: {
@@ -124,7 +149,7 @@ export async function respondWithIntent(
 }
 
 /** The SDK verification hook has already authenticated this state. */
-export function resolveIntentRetry(ctx: ServerContext): string | undefined {
+export function resolveIntentRetry(ctx: ServerContext): IntentRequestState | undefined {
 	const state = ctx.mcpReq.requestState<unknown>();
 	if (state === undefined) return undefined;
 	if (
@@ -132,10 +157,15 @@ export function resolveIntentRetry(ctx: ServerContext): string | undefined {
 		typeof state !== "object" ||
 		!("intentId" in state) ||
 		typeof state.intentId !== "string" ||
-		!state.intentId
+		!state.intentId ||
+		!("mode" in state) ||
+		(state.mode !== "form" && state.mode !== "url") ||
+		!("payloadHash" in state) ||
+		typeof state.payloadHash !== "string" ||
+		(state.mode === "form" && !state.payloadHash)
 	)
 		throw new Error("invalid_request_state");
-	return state.intentId;
+	return { intentId: state.intentId, mode: state.mode, payloadHash: state.payloadHash };
 }
 
 export async function statusForIntent(env: Env, id: string) {
@@ -165,11 +195,15 @@ export async function intentResponse(
 		transform?: (status: Record<string, unknown>) => Record<string, unknown>;
 	},
 ) {
+	if (!input.actor.userId) throw new Error("not_found");
 	const finishWith = (status: Record<string, unknown>) =>
 		mcpToolResultJson(input.transform ? input.transform(status) : status);
 	const finish = async () => finishWith(await statusForIntent(env, input.intentId));
+	const retryState = input.retry && ctx ? resolveIntentRetry(ctx) : undefined;
+	if (input.retry && retryState && retryState.intentId !== input.intentId)
+		throw new Error("invalid_request_state");
 	const row = await getApproval(env.INDEX_DB, input.intentId);
-	const webOnly = row ? WEB_ONLY_APPROVAL_KINDS.has(row.kind) : false;
+	const webOnly = row ? webOnlyApproval(row.kind) : false;
 	const status = await statusForIntent(env, input.intentId);
 	if (status.status !== "pending") return finishWith(status);
 	const approvalUrl = buildApprovalUrl(input.origin, input.intentId);
@@ -189,15 +223,26 @@ export async function intentResponse(
 				ApprovalDecisionSchema,
 			);
 			if (content?.decision === "approve") {
-				if (webOnly || !row?.payload_hash) return pending();
+				if (webOnly || retryState?.mode !== "form" || !retryState.payloadHash || !row)
+					return pending();
 				const approved = await approveIntent(env, {
 					id: input.intentId,
-					payloadHash: row.payload_hash,
+					payloadHash: retryState.payloadHash,
 					channel: "mcp_client",
 					approver: input.actor.userId,
 				});
 				const settled = await statusForIntent(env, input.intentId);
-				if (settled.status !== "pending") return finishWith(settled);
+				if (settled.status !== "pending") {
+					if (settled.status === "approved" && (approved.status === "stale" || approved.error)) {
+						const statusName = approved.status === "stale" ? "stale" : settled.status;
+						return finishWith({
+							...settled,
+							status: statusName,
+							...(approved.error ? { error: approved.error } : {}),
+						});
+					}
+					return finishWith(settled);
+				}
 				if (approved.error)
 					throw new Error(approved.error === "forbidden" ? "not_found" : approved.error);
 				return pending();
@@ -223,10 +268,18 @@ export async function intentResponse(
 	if (!flow || !ctx || flow.era === "legacy") return pending();
 	const mode = elicitationModeFor(ctx, !webOnly);
 	if (!mode) return pending();
-	const formMessage =
-		mode === "form"
-			? approvalFormMessage(await getIntentCard(env, input.intentId), approvalUrl)
-			: input.message;
+	let payloadHash: string;
+	let formMessage = input.message;
+	if (mode === "form") {
+		if (!row?.payload_hash) return pending();
+		const view = await getIntentView(env, input.intentId, { userId: input.actor.userId });
+		if (view.status !== "pending") return finish();
+		if (!view.payloadHash) return pending();
+		payloadHash = view.payloadHash;
+		formMessage = approvalFormMessage(view, approvalUrl);
+	} else {
+		payloadHash = row?.payload_hash ?? "";
+	}
 	return respondWithIntent(flow, ctx, {
 		intentId: input.intentId,
 		expiresAt: input.expiresAt,
@@ -234,5 +287,6 @@ export async function intentResponse(
 		message: input.message,
 		formMessage,
 		formAllowed: !webOnly,
+		payloadHash,
 	});
 }
