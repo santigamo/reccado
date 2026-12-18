@@ -316,8 +316,16 @@ async function mcpDraft(bodyText: string) {
 	return { mailboxId, draftId: id, payloadHash: frozen.payload_hash ?? "", stub };
 }
 
-async function wireSendFixture(email: string, bodyText: string, options: { tasks?: boolean } = {}) {
-	const owner = await registerOwner(email);
+async function wireSendFixture(
+	email: string,
+	bodyText: string,
+	options: { tasks?: boolean; scopes?: string[]; ownerUserId?: string } = {},
+) {
+	const owner = options.ownerUserId
+		? ({ userId: options.ownerUserId, jar: null } as unknown as Awaited<
+				ReturnType<typeof registerOwner>
+			>)
+		: await registerOwner(email);
 	const draft = await mcpDraft(bodyText);
 	await db
 		.prepare("UPDATE mailboxes SET owner_email = ? WHERE mailbox_id = ?")
@@ -326,7 +334,7 @@ async function wireSendFixture(email: string, bodyText: string, options: { tasks
 	const auth = {
 		userId: owner.userId,
 		email,
-		scopes: new Set(["mail:send"]),
+		scopes: new Set(options.scopes ?? ["mail:send"]),
 		oauthClientId: "client",
 		tokenSub: owner.userId,
 		tokenJti: "jti",
@@ -1025,6 +1033,8 @@ describe("mcp send approval", () => {
 		} finally {
 			shared.BETTER_AUTH_SECRET = oldSecret;
 		}
+		const cancelledAfterSend = await fixture.callTask("tasks/cancel", { taskId }, capabilities);
+		expect(cancelledAfterSend.error).toBeUndefined();
 		const done = await fixture.callTask("tasks/get", { taskId }, capabilities);
 		const completed = done.result as { status?: string; result?: Record<string, unknown> };
 		expect(completed.status).toBe("completed");
@@ -1033,6 +1043,160 @@ describe("mcp send approval", () => {
 			intentId: row!.token,
 		});
 		expect(await messageCount(fixture.draft.stub)).toBe(1);
+	});
+
+	it("waits for an in-flight approved intent before completing the task", async () => {
+		const fixture = await wireSendFixture("mcp-task-inflight@example.com", "inflight task", {
+			tasks: true,
+		});
+		const capabilities = {
+			extensions: { "io.modelcontextprotocol/tasks": {} },
+			elicitation: { form: {} },
+		};
+		const first = await fixture.callSend({ capabilities });
+		const taskId = (first.result as { taskId?: string }).taskId!;
+		const row = await db
+			.prepare("SELECT token FROM approvals WHERE draft_id = ? ORDER BY created_at DESC LIMIT 1")
+			.bind(fixture.draft.draftId)
+			.first<{ token: string }>();
+		const now = new Date().toISOString();
+		await db
+			.prepare("UPDATE approvals SET decision = 'approved', consumed_at = ? WHERE token = ?")
+			.bind(now, row!.token)
+			.run();
+		const inFlight = await fixture.callTask("tasks/get", { taskId }, capabilities);
+		expect((inFlight.result as { status?: string }).status).toBe("working");
+		await db
+			.prepare(
+				`INSERT INTO outbound_sends
+				 (id, mailbox_id, draft_id, idempotency_key, status, provider_message_id, error_code,
+				  approval_mode, created_at, updated_at, intent_id)
+				 VALUES (?, ?, ?, ?, 'sent', ?, NULL, 'human_confirmed', ?, ?, ?)`,
+			)
+			.bind(
+				crypto.randomUUID(),
+				fixture.draft.mailboxId,
+				fixture.draft.draftId,
+				`send:${crypto.randomUUID()}`,
+				"inflight@cloudflare.email",
+				now,
+				now,
+				row!.token,
+			)
+			.run();
+		const done = await fixture.callTask("tasks/get", { taskId }, capabilities);
+		const completed = done.result as { status?: string; result?: Record<string, unknown> };
+		expect(completed.status).toBe("completed");
+		expect(completed.result?.structuredContent).toMatchObject({
+			status: "sent",
+			intentId: row!.token,
+		});
+	});
+
+	it("rejects invalid task updates without dirtying the row and enforces task TTL", async () => {
+		const fixture = await wireSendFixture("mcp-task-invalid@example.com", "invalid task", {
+			tasks: true,
+		});
+		const capabilities = {
+			extensions: { "io.modelcontextprotocol/tasks": {} },
+			elicitation: { form: {} },
+		};
+		const first = await fixture.callSend({ capabilities });
+		const taskId = (first.result as { taskId?: string }).taskId!;
+		for (const inputResponses of [
+			{ approval: { action: "accept" } },
+			{ approval: { action: "accept", content: { decision: "maybe" } } },
+			{ approval: { action: "bogus" } },
+		]) {
+			const rejected = await fixture.callTask(
+				"tasks/update",
+				{ taskId, inputResponses },
+				capabilities,
+			);
+			expect(rejected.error, JSON.stringify(inputResponses)).toBeDefined();
+		}
+		const row = await db
+			.prepare("SELECT status, input_responses_json FROM mcp_tasks WHERE task_id = ?")
+			.bind(taskId)
+			.first();
+		expect(row).toEqual({ status: "input_required", input_responses_json: null });
+
+		const urlFixture = await wireSendFixture("mcp-task-url-invalid@example.com", "url invalid", {
+			tasks: true,
+		});
+		const urlCapabilities = {
+			extensions: { "io.modelcontextprotocol/tasks": {} },
+			elicitation: { url: {} },
+		};
+		const urlFirst = await urlFixture.callSend({ capabilities: urlCapabilities });
+		const urlTaskId = (urlFirst.result as { taskId?: string }).taskId!;
+		const urlRejected = await urlFixture.callTask(
+			"tasks/update",
+			{
+				taskId: urlTaskId,
+				inputResponses: {
+					approval: { action: "accept", content: { decision: "approve" } },
+				},
+			},
+			urlCapabilities,
+		);
+		expect(urlRejected.error).toBeDefined();
+		expect(
+			await db
+				.prepare("SELECT input_responses_json FROM mcp_tasks WHERE task_id = ?")
+				.bind(urlTaskId)
+				.first(),
+		).toEqual({ input_responses_json: null });
+
+		await db
+			.prepare("UPDATE mcp_tasks SET created_at = ? WHERE task_id = ?")
+			.bind(new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(), taskId)
+			.run();
+		const expired = await fixture.callTask("tasks/get", { taskId }, capabilities);
+		expect(expired.error).toBeDefined();
+		expect(JSON.stringify(expired.error)).toContain("Task not found");
+	});
+
+	it("refuses a downgraded token without the task's required scope", async () => {
+		const email = "mcp-task-scope@example.com";
+		const fixture = await wireSendFixture(email, "scope task", { tasks: true });
+		const capabilities = {
+			extensions: { "io.modelcontextprotocol/tasks": {} },
+			elicitation: { form: {} },
+		};
+		const first = await fixture.callSend({ capabilities });
+		const taskId = (first.result as { taskId?: string }).taskId!;
+		const limited = await wireSendFixture(email, "limited draft", {
+			tasks: true,
+			scopes: ["mail:read"],
+			ownerUserId: fixture.owner.userId,
+		});
+		for (const [method, params] of [
+			["tasks/get", { taskId }],
+			[
+				"tasks/update",
+				{
+					taskId,
+					inputResponses: {
+						approval: { action: "accept", content: { decision: "approve" } },
+					},
+				},
+			],
+			["tasks/cancel", { taskId }],
+		] as const) {
+			const denied = await limited.callTask(method, params, capabilities);
+			expect(denied.error, method).toBeDefined();
+			expect(JSON.stringify(denied.error), method).toContain("Task not found");
+		}
+		expect(
+			await db
+				.prepare(
+					"SELECT decision, consumed_at FROM approvals WHERE draft_id = ? ORDER BY created_at DESC LIMIT 1",
+				)
+				.bind(fixture.draft.draftId)
+				.first(),
+		).toEqual({ decision: null, consumed_at: null });
+		expect(await messageCount(fixture.draft.stub)).toBe(0);
 	});
 
 	it("cancels a pending approval task safely without sending", async () => {

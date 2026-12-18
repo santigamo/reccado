@@ -72,6 +72,7 @@ export function registerSendTool(
 						origin,
 						message: `Revisa y aprueba el envío en ${new URL(origin).host}`,
 						actor: { userId: auth.userId },
+						requiredScope: "mail:send",
 						retry: Boolean(retry),
 					});
 				}
@@ -122,6 +123,7 @@ export function registerSendTool(
 					origin,
 					message: `Revisa y aprueba el envío en ${new URL(origin).host}`,
 					actor: { userId: auth.userId },
+					requiredScope: "mail:send",
 					retry: false,
 				});
 			} catch (error) {

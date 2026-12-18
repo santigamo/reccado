@@ -195,15 +195,15 @@ actual repo state, fix this section rather than trusting it blindly.
   (`manage_draft_attachments`, re-checked in the DO as `requester: "mcp"`; large files go through
   `create_upload`, a single-use HMAC link `PUT /mcp/uploads/:token`, `src/mcp/draft-upload-route.ts`); the files are part of
   the frozen payload and the approval page lists each by name, type, size and hash. Control-plane
-  kinds live in `src/lib/control-plane-kinds/*`. Better
+  kinds live in `src/lib/control-plane-kinds/*`. Better Auth/`@better-auth/mcp` is 1.7.30.
   Modern `/mcp` servers also attach the Events and Tasks extensions: check-based
   `mail.received`/`approval.updated`/`send.delivery` events (scoped and ownership-checked over
   D1 cursors; `delivery_events` projected by the email-events consumer), durable D1-backed
   approval tasks (`0032_mcp_tasks`, with `tasks/get|update|cancel` and safe withdrawal; secret
   kinds stay web-only), a redacted message resource at
   `reccado://mailboxes/{mailboxId}/messages/{messageId}` with private cache hints, progress
-  notifications on template sync/thread reads, and server instructions. Auth/`@better-auth/mcp`
-  is 1.7.30; migrations run through `0033` (`0021` Better Auth 1.7.20,
+  notifications on template sync/thread reads, and server instructions. Migrations run through
+  `0033` (`0021` Better Auth 1.7.20,
   `0022` approvals, `0024` passkey (unused), `0025`–`0028` audit/approval metadata, intent payload,
   pending uniqueness, `0029` `mcp_client_policies` + `approvals.approved_via`/`auto_refused`,
   `0030` drops `mcp_client_policies`, `0031` adds `offline_access` to stored OAuth client scopes,

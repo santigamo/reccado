@@ -244,8 +244,10 @@ exfiltrate data. Everything else applies directly, with a before-snapshot so `re
 - **Events and tasks extensions (modern only).** The Events extension registers check-based
   `mail.received`, `approval.updated` and `send.delivery` only when the token has an appropriate
   scope and verifies mailbox ownership / intent principal inside `check`; mail events carry
-  metadata only (no body/snippet), and cursors are durable D1 positions (no in-memory emit buffers
-  shared across stateless requests). `delivery_events` stores the provider lifecycle event with
+  metadata only (no body/snippet), hide this instance's authentication mail, and redact sensitive
+  subjects/from unless the token holds `mail:read:sensitive`, and cursors are durable D1 positions
+  (no in-memory emit buffers shared across stateless requests). Tasks re-check the task's required
+  tool scope on every `tasks/*` call. `delivery_events` stores the provider lifecycle event with
   recipient/mailbox/provider id for `send.delivery`, and the queue consumer projects it
   idempotently by `event_id`. The Tasks extension uses `mcp_tasks` bound to the token principal
   (`userId` + OAuth client), refuses unbound tasks, checks the sealed `payloadHash` and owner

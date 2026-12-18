@@ -26,6 +26,7 @@ type TaskContext = {
 	kind?: string;
 	mode?: "form" | "url";
 	payloadHash?: string;
+	requiredScope?: string;
 	formMessage?: string;
 	urlMessage?: string;
 	approvalUrl?: string;
@@ -126,6 +127,8 @@ class D1TaskStore implements TaskStore {
 		if (typeof context.intentId !== "string" || !context.intentId)
 			throw new Error("task_context_required");
 		if (typeof context.kind !== "string" || !context.kind) throw new Error("task_context_required");
+		if (typeof context.requiredScope !== "string" || !context.requiredScope)
+			throw new Error("task_context_required");
 		const inputRequests = buildInputRequests(context);
 		const status: TaskRow["status"] = inputRequests ? "input_required" : "working";
 		const statusMessage = inputRequests ? "Esperando decisión del propietario" : "En curso";
@@ -168,10 +171,8 @@ class D1TaskStore implements TaskStore {
 		const context = parseContext(row);
 		if (context.intentId && typeof context.kind === "string") {
 			const status = await taskStatusResult(this.env, context.intentId, context.kind);
-			if (status.status !== "pending") {
-				const updated = await this.completeRow(row.task_id, toolResultFor(status));
-				return updated ? this.detailed(updated) : undefined;
-			}
+			const updated = await this.applyStatus(row.task_id, status);
+			return updated ? this.detailed(updated) : undefined;
 		}
 		return this.detailed(row);
 	}
@@ -202,8 +203,8 @@ class D1TaskStore implements TaskStore {
 		const context = parseContext(row);
 		if (!context.intentId || typeof context.kind !== "string")
 			throw new ProtocolError(ProtocolErrorCode.InternalError, "Task has no approval context");
-		await this.saveResponse(row.task_id, response);
 		if (action === "cancel") {
+			await this.saveResponse(row.task_id, response);
 			await this.setWorking(
 				row.task_id,
 				`Aprobación pendiente; abre ${context.approvalUrl ?? "la página de aprobación"}`,
@@ -211,6 +212,7 @@ class D1TaskStore implements TaskStore {
 			return true;
 		}
 		if (action === "decline") {
+			await this.saveResponse(row.task_id, response);
 			await this.denyAndComplete(row, context, true);
 			return true;
 		}
@@ -222,6 +224,7 @@ class D1TaskStore implements TaskStore {
 					ProtocolErrorCode.InvalidParams,
 					"inputResponses.approval.content.decision is required",
 				);
+			await this.saveResponse(row.task_id, response);
 			await this.setWorking(
 				row.task_id,
 				`Aprobación pendiente; abre ${context.approvalUrl ?? "la página de aprobación"}`,
@@ -245,6 +248,7 @@ class D1TaskStore implements TaskStore {
 				"inputResponses.approval.content.decision must be approve or deny",
 			);
 		if (decision === "deny") {
+			await this.saveResponse(row.task_id, response);
 			await this.denyAndComplete(row, context, true);
 			return true;
 		}
@@ -259,6 +263,7 @@ class D1TaskStore implements TaskStore {
 				"This approval cannot be completed inline",
 			);
 		}
+		await this.saveResponse(row.task_id, response);
 		const approved = await approveIntent(this.env, {
 			id: context.intentId,
 			payloadHash: context.payloadHash,
@@ -277,6 +282,10 @@ class D1TaskStore implements TaskStore {
 						...(approved.error ? { error: approved.error } : {}),
 					}),
 				);
+				return true;
+			}
+			if (settled.status === "approved" && !approved.error && approved.status !== "stale") {
+				await this.setWorking(row.task_id, "Aprobación aprobada; aplicando…");
 				return true;
 			}
 			await this.completeRow(row.task_id, toolResultFor(settled));
@@ -315,7 +324,19 @@ class D1TaskStore implements TaskStore {
 			const after = await taskStatusResult(this.env, context.intentId, context.kind);
 			if (after.status === "pending")
 				throw new ProtocolError(ProtocolErrorCode.InternalError, "Approval could not be withdrawn");
-			await this.cancelRow(row.task_id);
+			if (after.status === "approved" && !after.error) {
+				await this.setWorking(row.task_id, "Aprobación aprobada; aplicando…");
+				return true;
+			}
+			if (after.status === "denied" || after.status === "expired" || after.status === "stale") {
+				await this.cancelRow(row.task_id);
+				return true;
+			}
+			await this.completeRow(row.task_id, toolResultFor(after));
+			return true;
+		}
+		if (status.status === "approved" && !status.error) {
+			await this.setWorking(row.task_id, "Aprobación aprobada; aplicando…");
 			return true;
 		}
 		await this.completeRow(row.task_id, toolResultFor(status));
@@ -328,6 +349,13 @@ class D1TaskStore implements TaskStore {
 			.first<TaskRow>();
 		if (!row) return null;
 		if (!this.principalKey || !access?.principal || row.principal !== access.principal) return null;
+		const context = parseContext(row);
+		if (
+			typeof context.requiredScope !== "string" ||
+			!context.requiredScope ||
+			!this.auth.scopes.has(context.requiredScope)
+		)
+			return null;
 		if (row.ttl_ms !== null) {
 			const expiresAt = Date.parse(row.created_at) + row.ttl_ms;
 			if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) {
@@ -339,6 +367,24 @@ class D1TaskStore implements TaskStore {
 			}
 		}
 		return row;
+	}
+
+	private async readRow(taskId: string): Promise<TaskRow | null> {
+		return this.env.INDEX_DB.prepare("SELECT * FROM mcp_tasks WHERE task_id = ?")
+			.bind(taskId)
+			.first<TaskRow>();
+	}
+
+	private async applyStatus(
+		taskId: string,
+		status: Record<string, unknown>,
+	): Promise<TaskRow | null> {
+		if (status.status === "approved" && !status.error) {
+			await this.setWorking(taskId, "Aprobación aprobada; aplicando…");
+			return this.readRow(taskId);
+		}
+		if (status.status !== "pending") return this.completeRow(taskId, toolResultFor(status));
+		return this.readRow(taskId);
 	}
 
 	private async saveResponse(taskId: string, response: Record<string, unknown>): Promise<void> {
@@ -495,6 +541,7 @@ export function createMcpTasks(
 						kind: input.kind,
 						mode: input.mode,
 						payloadHash: input.payloadHash,
+						requiredScope: input.requiredScope,
 						formMessage: input.formMessage,
 						urlMessage: input.urlMessage,
 						approvalUrl: input.approvalUrl,

@@ -237,15 +237,6 @@ export async function handleEmailEventsQueue(
 				}
 				throw new Error(`DO delivery-event failed: ${response.status} ${body}`);
 			}
-			await insertDeliveryEvent(env.INDEX_DB, {
-				eventId: event.event_id,
-				mailboxId: resolved.mailboxId,
-				providerMessageId: event.provider_message_id,
-				eventType: event.event_type,
-				deliveryStatus: classification.deliveryStatus,
-				recipient: event.to,
-				occurredAt: event.timestamp,
-			});
 			const doResult = (await response.json()) as {
 				requestId?: string;
 				resolvedStatus?: "sent" | "failed";
@@ -307,6 +298,17 @@ export async function handleEmailEventsQueue(
 					created_at: now,
 					updated_at: now,
 					expires_at: suppressionExpiryFor(reason),
+				});
+			}
+			if (resolved.kind === "mailbox_send") {
+				await insertDeliveryEvent(env.INDEX_DB, {
+					eventId: event.event_id,
+					mailboxId: resolved.mailboxId,
+					providerMessageId: event.provider_message_id.trim().replace(/^<|>$/g, ""),
+					eventType: event.event_type,
+					deliveryStatus: classification.deliveryStatus,
+					recipient: event.to,
+					occurredAt: event.timestamp,
 				});
 			}
 

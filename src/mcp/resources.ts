@@ -46,11 +46,11 @@ export async function readAuditedMessageResource(
 	mailboxId: string,
 	messageId: string,
 ): Promise<{ text: string; mimeType: string }> {
-	assertScope(auth, "mail:read");
 	const facade = new McpMailboxFacade(env, auth);
 	const started = Date.now();
 	let reason: string | null = null;
 	try {
+		assertScope(auth, "mail:read");
 		const message = await facade.readMessage(mailboxId, messageId);
 		return { text: JSON.stringify(message, null, 2), mimeType: "application/json" };
 	} catch (error) {

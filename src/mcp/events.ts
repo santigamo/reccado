@@ -1,12 +1,25 @@
 import { EventsError, EventsExtension } from "@modelcontextprotocol/server/ext/events";
 import { z } from "zod";
 import { getApproval, listMailboxesByOwner } from "../db/d1";
-import { getIntentStatus } from "../lib/approvals";
+import { getIntentStatus, type IntentStatusName } from "../lib/approvals";
+import { isInstanceAuthSender } from "../lib/auth-mail";
+import { classifySensitive, redactSensitive } from "../lib/sensitive-mail";
 import type { McpSendAuth } from "./types";
 
 const MAIL_POLL_MS = 10_000;
 const APPROVAL_POLL_MS = 5_000;
 const DELIVERY_POLL_MS = 10_000;
+
+const INTENT_STATUSES = new Set<IntentStatusName>([
+	"pending",
+	"approved",
+	"sent",
+	"denied",
+	"expired",
+	"stale",
+	"executed",
+	"failed",
+]);
 
 const MAIL_PAYLOAD = z.object({
 	mailboxId: z.string(),
@@ -139,7 +152,7 @@ export function createMcpEventsExtension(
 				if (mailboxIds.length === 0) return { events: [], cursor, nextPollMs: MAIL_POLL_MS };
 				const placeholders = mailboxIds.map(() => "?").join(",");
 				const result = await env.INDEX_DB.prepare(
-					`SELECT mailbox_id, message_local_id, thread_id, from_addr, subject, received_at, has_attachments
+					`SELECT mailbox_id, message_local_id, thread_id, from_addr, subject, snippet, received_at, has_attachments
 					 FROM message_index
 					 WHERE mailbox_id IN (${placeholders})
 					   AND state NOT IN ('sent', 'draft')
@@ -157,6 +170,7 @@ export function createMcpEventsExtension(
 						thread_id: string;
 						from_addr: string;
 						subject: string | null;
+						snippet: string | null;
 						received_at: string;
 						has_attachments: number;
 					}>();
@@ -167,20 +181,41 @@ export function createMcpEventsExtension(
 				const nextCursor = last
 					? mailCursorString([last.received_at, last.mailbox_id, last.message_local_id])
 					: cursor;
-				return {
-					events: page.map((row) => ({
-						eventId: `${row.mailbox_id}:${row.message_local_id}`,
-						timestamp: row.received_at,
-						data: {
-							mailboxId: row.mailbox_id,
-							messageId: row.message_local_id,
-							threadId: row.thread_id,
-							fromAddr: row.from_addr,
+				const sensitiveAllowed = auth.scopes.has("mail:read:sensitive");
+				const events = page.flatMap((row) => {
+					// This instance's authentication mail is invisible to MCP regardless of scope.
+					if (isInstanceAuthSender(env, row.from_addr)) return [];
+					let fromAddr = row.from_addr;
+					let subject = row.subject;
+					if (!sensitiveAllowed) {
+						const kind = classifySensitive({
+							from: row.from_addr,
 							subject: row.subject,
-							receivedAt: row.received_at,
-							hasAttachments: Boolean(row.has_attachments),
+							text: row.snippet,
+						}).kind;
+						if (kind) {
+							fromAddr = redactSensitive(row.from_addr, kind).text;
+							subject = row.subject === null ? null : redactSensitive(row.subject, kind).text;
+						}
+					}
+					return [
+						{
+							eventId: `${row.mailbox_id}:${row.message_local_id}`,
+							timestamp: row.received_at,
+							data: {
+								mailboxId: row.mailbox_id,
+								messageId: row.message_local_id,
+								threadId: row.thread_id,
+								fromAddr,
+								subject,
+								receivedAt: row.received_at,
+								hasAttachments: Boolean(row.has_attachments),
+							},
 						},
-					})),
+					];
+				});
+				return {
+					events,
 					cursor: nextCursor,
 					hasMore,
 					nextPollMs: MAIL_POLL_MS,
@@ -202,6 +237,8 @@ export function createMcpEventsExtension(
 					throw new EventsError("notFound", "Intent not found");
 				const current = (await getIntentStatus(env, row.token)).status;
 				if (cursor === null) return { events: [], cursor: current, nextPollMs: APPROVAL_POLL_MS };
+				if (!INTENT_STATUSES.has(cursor as IntentStatusName))
+					throw new EventsError("invalidParams", "Invalid approval cursor");
 				if (cursor === current) return { events: [], cursor, nextPollMs: APPROVAL_POLL_MS };
 				return {
 					events: [
@@ -245,8 +282,10 @@ export function createMcpEventsExtension(
 					throw new EventsError("notFound", "Intent not found");
 				if (cursor === null) {
 					const latest = await env.INDEX_DB.prepare(
-						"SELECT COALESCE(MAX(id), 0) AS id FROM delivery_events",
-					).first<{ id: number }>();
+						"SELECT COALESCE(MAX(id), 0) AS id FROM delivery_events WHERE mailbox_id = ?",
+					)
+						.bind(row.mailbox_id)
+						.first<{ id: number }>();
 					return {
 						events: [],
 						cursor: String(latest?.id ?? 0),

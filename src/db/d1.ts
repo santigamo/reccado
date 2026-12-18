@@ -1091,6 +1091,19 @@ export async function deleteExpiredApprovals(db: D1Database): Promise<number> {
 
 export const deleteExpiredTelegramActions = deleteExpiredApprovals;
 
+/** Drop mcp_tasks rows past their per-task TTL (hourly cron, best effort). */
+export async function deleteExpiredMcpTasks(db: D1Database, now = Date.now()): Promise<number> {
+	const result = await db
+		.prepare(
+			`DELETE FROM mcp_tasks
+			 WHERE ttl_ms IS NOT NULL
+			   AND julianday(created_at) + ttl_ms / 86400000.0 <= julianday(?)`,
+		)
+		.bind(new Date(now).toISOString())
+		.run();
+	return result.meta?.changes ?? 0;
+}
+
 // --- Transactional request projections (rebuildable from DO, no body/secret) ---
 
 export type TransactionalRequestLogRow = {

@@ -11,6 +11,7 @@ import migrationAudit from "../../migrations/d1/0025_outbound_audit.sql?raw";
 import migrationApprovalMeta from "../../migrations/d1/0026_approval_metadata.sql?raw";
 import migrationPendingUnique from "../../migrations/d1/0028_approval_pending_unique.sql?raw";
 import migrationDeliveryEvents from "../../migrations/d1/0033_delivery_events.sql?raw";
+import { authMailSender } from "../../src/lib/auth-mail";
 import { createMcpEventsExtension } from "../../src/mcp/events";
 import { applyMigrations } from "../helpers/migrations";
 
@@ -115,6 +116,7 @@ async function insertMessage(
 	messageId: string,
 	receivedAt: string,
 	state = "inbox",
+	overrides: { from?: string; subject?: string; snippet?: string } = {},
 ) {
 	await db
 		.prepare(
@@ -127,9 +129,9 @@ async function insertMessage(
 			mailboxId,
 			messageId,
 			`thread-${messageId}`,
-			`Asunto ${messageId}`,
-			"sender@example.net",
-			"secreto que no debe salir",
+			overrides.subject ?? `Asunto ${messageId}`,
+			overrides.from ?? "sender@example.net",
+			overrides.snippet ?? "secreto que no debe salir",
 			receivedAt,
 			state,
 			`raw/${messageId}`,
@@ -240,6 +242,59 @@ describe("MCP Events extension", () => {
 		expect(foreign.error?.code).toBe(-32023);
 	});
 
+	it("hides instance auth mail and redacts sensitive subjects unless mail:read:sensitive is held", async () => {
+		const mailboxId = "mbx_events_privacy";
+		await insertMailbox(mailboxId, EMAIL);
+		const readHandler = handlerFor(["mail:read"]);
+		const sensitiveHandler = handlerFor(["mail:read", "mail:read:sensitive"]);
+		const initialCursor = async (handler: ReturnType<typeof handlerFor>) => {
+			const response = await callMethod(handler, "events/poll", {
+				name: "mail.received",
+				arguments: { mailboxId },
+				cursor: null,
+			});
+			return response.result?.cursor as string;
+		};
+		const readCursor = await initialCursor(readHandler);
+		const sensitiveCursor = await initialCursor(sensitiveHandler);
+		const receivedAt = new Date(Date.now() + 5_000).toISOString();
+		await insertMessage(mailboxId, "msg_auth_mail", receivedAt, "inbox", {
+			from: authMailSender(env as Env),
+			subject: "Your sign-in code is 654321",
+			snippet: "654321",
+		});
+		await insertMessage(mailboxId, "msg_sensitive", receivedAt, "inbox", {
+			from: "security@example.com",
+			subject: "Tu código es 123456",
+			snippet: "123456",
+		});
+		const readPoll = await callMethod(readHandler, "events/poll", {
+			name: "mail.received",
+			arguments: { mailboxId },
+			cursor: readCursor,
+		});
+		const readEvents = readPoll.result?.events as Array<{
+			eventId: string;
+			data: { subject?: string };
+		}>;
+		expect(readEvents.map((event) => event.eventId)).toEqual([`${mailboxId}:msg_sensitive`]);
+		expect(JSON.stringify(readEvents)).not.toContain("123456");
+		expect(JSON.stringify(readEvents)).not.toContain("654321");
+		expect(readEvents[0]?.data.subject).not.toContain("123456");
+
+		const sensitivePoll = await callMethod(sensitiveHandler, "events/poll", {
+			name: "mail.received",
+			arguments: { mailboxId },
+			cursor: sensitiveCursor,
+		});
+		const sensitiveEvents = sensitivePoll.result?.events as Array<{
+			eventId: string;
+			data: { subject?: string };
+		}>;
+		expect(sensitiveEvents.map((event) => event.eventId)).toEqual([`${mailboxId}:msg_sensitive`]);
+		expect(sensitiveEvents[0]?.data.subject).toBe("Tu código es 123456");
+	});
+
 	it("polls approval.updated transitions for the owning principal", async () => {
 		const token = "intent-events-approval";
 		await insertApproval(token, "events_probe");
@@ -268,6 +323,12 @@ describe("MCP Events extension", () => {
 			status: "denied",
 		});
 		expect(changed.result?.cursor).toBe("denied");
+		const badCursor = await callMethod(handler, "events/poll", {
+			name: "approval.updated",
+			arguments: { intentId: token },
+			cursor: "not-a-status",
+		});
+		expect(badCursor.error?.code).toBe(-32602);
 
 		await insertApproval("intent-events-foreign", "events_probe", { tokenSub: "other-owner" });
 		const foreign = await callMethod(handler, "events/poll", {

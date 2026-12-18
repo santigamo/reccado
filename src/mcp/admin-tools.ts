@@ -340,16 +340,18 @@ async function runIntent(
 	kinds: string[],
 	audit: { intentId?: string },
 ) {
+	let requiredScope: string;
 	if (tool === "restore") {
 		const held = RESTORE_SCOPES.find((scope) => auth.scopes.has(scope));
-		if (!held) assertScope(auth, RESTORE_SCOPES[0]!);
 		// The snapshot's own resource decides which write scope is needed.
-		if (typeof params.opsEventId === "string") {
-			const needed = await restoreScopeFor(env, params.opsEventId);
-			if (needed) assertScope(auth, needed);
-		}
+		const needed =
+			typeof params.opsEventId === "string" ? await restoreScopeFor(env, params.opsEventId) : null;
+		requiredScope = needed ?? held ?? RESTORE_SCOPES[0]!;
+		if (!held) assertScope(auth, RESTORE_SCOPES[0]!);
+		if (needed) assertScope(auth, needed);
 	} else {
-		assertScope(auth, TOOL_SCOPES[tool] ?? "admin");
+		requiredScope = TOOL_SCOPES[tool] ?? "admin";
+		assertScope(auth, requiredScope);
 	}
 	const key = `${auth.email}:${tool}:${Math.floor(Date.now() / 60000)}`;
 	const count = rates.get(key) ?? 0;
@@ -375,6 +377,7 @@ async function runIntent(
 			origin,
 			message,
 			actor: { userId: auth.userId },
+			requiredScope,
 			retry: Boolean(retry),
 			transform,
 		});
@@ -429,6 +432,7 @@ async function runIntent(
 		origin,
 		message,
 		actor: { userId: auth.userId },
+		requiredScope,
 		retry: false,
 		transform,
 	});

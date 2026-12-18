@@ -10,6 +10,7 @@ export type ApprovalTaskInput = {
 	approvalUrl: string;
 	mode: "form" | "url";
 	payloadHash: string;
+	requiredScope: string;
 	formMessage: string;
 	urlMessage: string;
 };

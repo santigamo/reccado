@@ -137,6 +137,7 @@ export async function intentResponse(
 		origin: string;
 		message: string;
 		actor: { userId: string };
+		requiredScope: string;
 		retry: boolean;
 		transform?: (status: Record<string, unknown>) => Record<string, unknown>;
 	},
@@ -244,6 +245,7 @@ export async function intentResponse(
 			approvalUrl,
 			mode,
 			payloadHash,
+			requiredScope: input.requiredScope,
 			formMessage,
 			urlMessage: input.message,
 		});
