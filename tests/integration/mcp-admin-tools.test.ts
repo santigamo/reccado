@@ -399,6 +399,19 @@ describe("mcp admin tools", () => {
 				status: "pending",
 				intentId: state.intentId,
 			});
+			const urlStateFormDenyAttempt = await handler(
+				args,
+				context(state, {
+					capabilities: urlCapabilities,
+					inputResponses: {
+						approval: { action: "accept", content: { decision: "deny" } },
+					},
+				}),
+			);
+			expect(urlStateFormDenyAttempt.structuredContent).toMatchObject({
+				status: "pending",
+				intentId: state.intentId,
+			});
 			expect(
 				await db
 					.prepare("SELECT decision, consumed_at FROM approvals WHERE token = ?")
@@ -411,6 +424,32 @@ describe("mcp admin tools", () => {
 				status: "executed",
 				intentId: state.intentId,
 			});
+		} finally {
+			notify.mockRestore();
+		}
+	});
+
+	it("returns stale instead of a blank form when a pending request cannot be rendered", async () => {
+		const auth = {
+			userId: "ghost-view-owner",
+			email: "ghost-view@example.com",
+			owners: ["ghost-view@example.com"],
+			scopes: new Set(ADMIN),
+			oauthClientId: "client",
+			tokenSub: "ghost-view-owner",
+			tokenJti: "jti",
+		};
+		const { handler } = await handlerFor("manage_domain", auth, "modern");
+		const notify = vi
+			.spyOn(notification, "notifyIntentCreated")
+			.mockRejectedValue(new Error("offline"));
+		try {
+			const result = await handler(
+				{ action: "add", domain: "mcp-stale-view.example", zoneId: "zone-stale" },
+				context(),
+			);
+			expect(result.resultType).toBeUndefined();
+			expect(result.structuredContent).toMatchObject({ status: "stale" });
 		} finally {
 			notify.mockRestore();
 		}

@@ -83,13 +83,16 @@ export function approvalFormMessage(view: IntentView, approvalUrl: string): stri
 	const footer = `\n\nDetalle completo: ${approvalUrl}`;
 	let truncated = false;
 	for (const field of remaining) {
-		const line =
-			field.label === "HTML"
-				? "HTML: versión formateada incluida"
-				: `${field.label}: ${clip(field.value, FORM_FIELD_LIMIT)}`;
-		const cost = (body.length > 0 ? 2 : 0) + line.length;
+		let line: string;
+		if (field.label === "HTML") {
+			line = "HTML: versión formateada incluida";
+		} else {
+			if (field.value.length > FORM_FIELD_LIMIT) truncated = true;
+			line = `${field.label}: ${clip(field.value, FORM_FIELD_LIMIT)}`;
+		}
+		const cost = 2 + line.length;
 		if (used + cost > FORM_TOTAL_LIMIT - footer.length) {
-			const left = FORM_TOTAL_LIMIT - footer.length - used - (body.length > 0 ? 2 : 0);
+			const left = FORM_TOTAL_LIMIT - footer.length - used - 2;
 			if (left > 0) body.push(clip(line, left));
 			truncated = true;
 			break;
@@ -217,6 +220,7 @@ export async function intentResponse(
 	if (input.retry && ctx) {
 		const response = inputResponse(ctx.mcpReq.inputResponses, "approval");
 		if (response.kind === "elicit" && response.action === "accept") {
+			if (retryState?.mode !== "form") return pending();
 			const content = acceptedContent(
 				ctx.mcpReq.inputResponses,
 				"approval",
@@ -243,6 +247,8 @@ export async function intentResponse(
 					}
 					return finishWith(settled);
 				}
+				if (approved.status === "stale" || approved.error === "stale")
+					return finishWith({ ...settled, status: "stale" });
 				if (approved.error)
 					throw new Error(approved.error === "forbidden" ? "not_found" : approved.error);
 				return pending();
@@ -273,7 +279,12 @@ export async function intentResponse(
 	if (mode === "form") {
 		if (!row?.payload_hash) return pending();
 		const view = await getIntentView(env, input.intentId, { userId: input.actor.userId });
-		if (view.status !== "pending") return finish();
+		if (view.status !== "pending") {
+			const current = await statusForIntent(env, input.intentId);
+			return finishWith(
+				current.status === "pending" ? { ...current, status: view.status } : current,
+			);
+		}
 		if (!view.payloadHash) return pending();
 		payloadHash = view.payloadHash;
 		formMessage = approvalFormMessage(view, approvalUrl);

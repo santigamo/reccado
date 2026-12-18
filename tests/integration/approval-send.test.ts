@@ -865,16 +865,21 @@ describe("mcp send approval", () => {
 			boundFirst.result?.requestState as string,
 			{ mcpReq: {} } as ServerContext,
 		);
-		await db
-			.prepare("UPDATE approvals SET payload_hash = ? WHERE token = ?")
-			.bind("b".repeat(64), boundState.intentId)
-			.run();
+		const mismatchedState = await bound.codec.mint(
+			{
+				intentId: boundState.intentId,
+				mode: "form",
+				payloadHash: "c".repeat(64),
+			},
+			{ mcpReq: {} } as ServerContext,
+		);
 		const boundResult = await bound.callSend({
 			params: {
-				requestState: boundFirst.result?.requestState as string,
+				requestState: mismatchedState,
 				inputResponses: { approval: { action: "accept", content: { decision: "approve" } } },
 			},
 		});
+		expect(boundResult.error).toBeUndefined();
 		expect(boundResult.result?.structuredContent).toMatchObject({ status: "stale" });
 		const row = await db
 			.prepare("SELECT decision, consumed_at FROM approvals WHERE token = ?")
@@ -994,6 +999,21 @@ describe("mcp send approval", () => {
 		expect(message).toContain("Adjuntos:");
 		expect(message).toContain("factura.pdf");
 		expect(message).toContain("Detalle completo:");
+		const singleClipped = approvalFormMessage(
+			{
+				id: "intent",
+				kind: "send",
+				status: "pending",
+				title: "Revisar envío",
+				fields: [{ label: "Mensaje", value: "x".repeat(5_000) }],
+				warnings: [],
+				payloadHash: "a".repeat(64),
+				expiresAt: new Date(Date.now() + 60_000).toISOString(),
+			},
+			`${ORIGIN}/approve/intent`,
+		);
+		expect(singleClipped).toContain("Detalle completo:");
+		expect(singleClipped).toContain(`${ORIGIN}/approve/intent`);
 	});
 
 	it("refuses web confirm-send and a telegram-mode confirm, and sends once on web approval", async () => {
