@@ -343,11 +343,13 @@ async function runIntent(
 	let requiredScope: string;
 	if (tool === "restore") {
 		const held = RESTORE_SCOPES.find((scope) => auth.scopes.has(scope));
+		if (!held) assertScope(auth, RESTORE_SCOPES[0]!);
 		// The snapshot's own resource decides which write scope is needed.
 		const needed =
-			typeof params.opsEventId === "string" ? await restoreScopeFor(env, params.opsEventId) : null;
+			held && typeof params.opsEventId === "string"
+				? await restoreScopeFor(env, params.opsEventId)
+				: null;
 		requiredScope = needed ?? held ?? RESTORE_SCOPES[0]!;
-		if (!held) assertScope(auth, RESTORE_SCOPES[0]!);
 		if (needed) assertScope(auth, needed);
 	} else {
 		requiredScope = TOOL_SCOPES[tool] ?? "admin";

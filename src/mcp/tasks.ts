@@ -284,7 +284,12 @@ class D1TaskStore implements TaskStore {
 				);
 				return true;
 			}
-			if (settled.status === "approved" && !approved.error && approved.status !== "stale") {
+			if (
+				settled.status === "approved" &&
+				!settled.error &&
+				!approved.error &&
+				approved.status !== "stale"
+			) {
 				await this.setWorking(row.task_id, "Aprobación aprobada; aplicando…");
 				return true;
 			}
@@ -428,7 +433,7 @@ class D1TaskStore implements TaskStore {
 			);
 			return;
 		}
-		await this.completeRow(row.task_id, toolResultFor(status));
+		await this.applyStatus(row.task_id, status);
 	}
 
 	private async completeRow(
