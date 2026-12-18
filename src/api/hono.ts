@@ -74,10 +74,18 @@ const MESSAGE_HTML_PATH = /^\/api\/(?:mailboxes\/[^/]+\/messages\/[^/]+|approval
 /**
  * Hono 5 wraps a non-Error throw (including a thrown Response) in an Error whose
  * `cause` is the original value; recover the Response so denials keep their status.
+ * Only Hono's `new Error(undefined, { cause })` wrapper is unwrapped, so an
+ * upstream error carrying a Response as `cause` is not forwarded as our reply.
  */
 function thrownResponse(error: unknown): Response | undefined {
 	if (error instanceof Response) return error;
-	if (error instanceof Error && error.cause instanceof Response) return error.cause;
+	if (
+		error instanceof Error &&
+		error.constructor === Error &&
+		error.message === "" &&
+		error.cause instanceof Response
+	)
+		return error.cause;
 	return undefined;
 }
 
@@ -114,12 +122,12 @@ export function createApiApp(): Hono<ApiBindings> {
 	});
 
 	// Auth helpers (requireAuth, assertMailboxAccess, requireMcpOwner) signal a
-	// denial by THROWING a ready-made Response. Hono 5 wraps non-Error throws in
-	// an Error carrying the Response as `cause` before onError sees them. Catch it
-	// here, once, for every route registered on this app (including those
-	// server.ts adds afterwards), and answer with the Response exactly as the
-	// helper built it. Registered after the security-headers middleware so those
-	// headers still wrap the answer.
+	// denial by THROWING a ready-made Response. Hono 5's compose catches the throw
+	// and routes it through onError as toError(response) — an Error with the
+	// Response as `cause` — without rejecting `await next()`; onError unwraps it
+	// (and the security-headers middleware above still wraps the answer). This
+	// wrapper remains as defense-in-depth for any direct throw that bypasses
+	// compose's dispatch.
 	api.use("*", async (_c, next) => {
 		try {
 			await next();

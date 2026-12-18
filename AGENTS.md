@@ -192,7 +192,7 @@ actual repo state, fix this section rather than trusting it blindly.
   `create_upload`, a single-use HMAC link `PUT /mcp/uploads/:token`, `src/mcp/draft-upload-route.ts`); the files are part of
   the frozen payload and the approval page lists each by name, type, size and hash. Control-plane
   kinds live in `src/lib/control-plane-kinds/*`. Better
-  Auth/`@better-auth/mcp` is 1.7.20; migrations run through `0031` (`0021` Better Auth 1.7.20,
+  Auth/`@better-auth/mcp` is 1.7.30; migrations run through `0031` (`0021` Better Auth 1.7.20,
   `0022` approvals, `0024` passkey (unused), `0025`–`0028` audit/approval metadata, intent payload,
   pending uniqueness, `0029` `mcp_client_policies` + `approvals.approved_via`/`auto_refused`,
   `0030` drops `mcp_client_policies`, `0031` adds `offline_access` to stored OAuth client scopes;
@@ -219,7 +219,7 @@ actual repo state, fix this section rather than trusting it blindly.
   explicit opt-in, an optional `OWNER_BOOTSTRAP_EMAILS` owner bootstrap exists, inbound size is
   capped, and mutating `/api/*` routes get an Origin-check CSRF defense. See `SECURITY.md` for the
   current posture and `CHANGELOG.md` for what's landed.
-- The web perimeter is **Better Auth inside the worker** (Better Auth 1.7.20): `/login` with e-mail
+- The web perimeter is **Better Auth inside the worker** (Better Auth 1.7.30): `/login` with e-mail
   OTP (registration closed to the owner registry ∪ `OWNER_BOOTSTRAP_EMAILS`), pairing-code rescue
   via `wrangler d1 execute`, `/mcp` over OAuth + `jwt()`, session cookie cache (5 min) with a
   confirm-send bypass, and migrations `0016`–`0019`. `BETTER_AUTH_SECRET` is set for the

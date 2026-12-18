@@ -33,6 +33,9 @@ describe("thrown Response from a route helper", () => {
 	api.get("/test/plain-error", () => {
 		throw new Error("boom");
 	});
+	api.get("/test/foreign-cause", () => {
+		throw new Error("upstream", { cause: new Response("secret", { status: 200 }) });
+	});
 
 	it("returns a synchronously thrown Response as-is (not a 500)", async () => {
 		const response = await api.request("/test/sync-denial", {}, env);
@@ -52,6 +55,12 @@ describe("thrown Response from a route helper", () => {
 
 	it("still routes real Errors through onError as a JSON 500", async () => {
 		const response = await api.request("/test/plain-error", {}, env);
+		expect(response.status).toBe(500);
+		expect(await response.json()).toEqual({ error: "internal_error" });
+	});
+
+	it("does not forward a foreign Error whose cause is a Response", async () => {
+		const response = await api.request("/test/foreign-cause", {}, env);
 		expect(response.status).toBe(500);
 		expect(await response.json()).toEqual({ error: "internal_error" });
 	});
