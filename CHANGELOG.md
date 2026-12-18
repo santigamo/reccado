@@ -11,6 +11,19 @@ package.
 
 ### Added
 
+- **Inline form-mode approvals and relaxed MCP approval limits (2026-12-18).** Approval-gated MCP
+  tools (`send` and the control-plane kinds that require approval) now offer an inline
+  `inputRequired.elicit` form to modern clients that declare `elicitation.form` (a bare
+  `elicitation: {}` counts): the server renders a summary from the frozen payload/snapshot plus a
+  required approve/deny decision, and an accepted decision on the retried request executes the
+  approval directly as the owner-token principal (`channel: mcp_client`) without a browser login
+  or `/approve/:id` hop. Secret-revealing API-key kinds stay web-only so the one-time secret is
+  shown only there. Clients declaring only `elicitation.url` still get URL-mode elicitation, and
+  legacy/no-elicitation clients get a pending result with `approvalUrl`; retries now inspect
+  `inputResponses` (accept/decline/cancel without re-prompt loops) and capability checks choose the
+  mode before eliciting. MCP intent and request-state TTL raised from 10 minutes to 1 hour, and
+  the live pending-intent cap per token subject from 5 to 25.
+
 - **Upload links for agent draft files (2026-12-14).** Attaching a 280 KB PDF meant the model
   writing ~373,000 base64 characters into one call: slow, costly, and one wrong character
   corrupts the file, so agents gave up. `manage_draft_attachments` gains `create_upload`

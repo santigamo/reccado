@@ -76,7 +76,7 @@ export type PendingApprovals = {
 
 type ApprovalListResponse = { pending: ApprovalItem[]; decided: ApprovalItem[]; now: string };
 
-/** Refresh cadence while something is waiting (requests live 10 minutes). */
+/** Refresh cadence while something is waiting (requests live 1 hour). */
 const POLL_PENDING_MS = 15_000;
 /** Background refresh when the queue is empty (new requests also arrive this way). */
 const POLL_IDLE_MS = 60_000;

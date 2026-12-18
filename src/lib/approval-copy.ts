@@ -295,7 +295,7 @@ export const STATUS_COPY: Record<ApprovalStatus, { label: string; title: string;
 			label: "Expired",
 			title: "This request has expired",
 			detail:
-				"Requests last 10 minutes. Nothing was sent or changed. Ask the agent to request it again.",
+				"Requests last 1 hour. Nothing was sent or changed. Ask the agent to request it again.",
 		},
 		stale: {
 			label: "No longer matches",

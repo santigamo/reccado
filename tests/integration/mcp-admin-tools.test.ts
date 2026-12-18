@@ -23,11 +23,12 @@ import migrationAudit from "../../migrations/d1/0025_outbound_audit.sql?raw";
 import migrationApprovalMeta from "../../migrations/d1/0026_approval_metadata.sql?raw";
 import migrationIntentPayload from "../../migrations/d1/0027_intent_payload.sql?raw";
 import migrationPendingUnique from "../../migrations/d1/0028_approval_pending_unique.sql?raw";
-import { McpServer, type ServerContext } from "@modelcontextprotocol/server";
+import { createMcpHandler, McpServer, type ServerContext } from "@modelcontextprotocol/server";
 import { insertMailbox } from "#/db/d1";
 import { listApiKeyEvents } from "#/do/transactional-key-ops";
 import { mailboxStub } from "#/lib/mailbox-stub";
 import { getIntentView } from "#/lib/approvals";
+import { MAX_PENDING_INTENTS_PER_SUB } from "#/lib/control-plane-intents";
 import { templateContentHash } from "#/lib/template-hash";
 import { registerTools } from "../../src/mcp/tools";
 import { makeIntentCodec } from "../../src/mcp/intent-flow";
@@ -137,8 +138,24 @@ async function handlerFor(tool: string, auth: Record<string, unknown>, era: "leg
 	)._registeredTools;
 	return { handler: registered[tool]?.handler as Handler, registered, codec };
 }
-const context = (state?: unknown) =>
-	({ mcpReq: { requestState: () => state } }) as unknown as ServerContext;
+const context = (
+	state?: unknown,
+	options: {
+		capabilities?: Record<string, unknown>;
+		inputResponses?: Record<string, unknown>;
+	} = {},
+) =>
+	({
+		mcpReq: {
+			requestState: () => state,
+			envelope: {
+				"io.modelcontextprotocol/clientCapabilities": options.capabilities ?? {
+					elicitation: { form: {} },
+				},
+			},
+			...(options.inputResponses ? { inputResponses: options.inputResponses } : {}),
+		},
+	}) as unknown as ServerContext;
 const ADMIN = [
 	"mail:read",
 	"mailboxes:write",
@@ -261,10 +278,18 @@ describe("mcp admin tools", () => {
 		).not.toBeNull();
 	});
 
-	it("elicits the approval URL for modern clients and completes on retry", async () => {
+	it("elicits an inline approval form for modern clients and completes on retry", async () => {
 		const email = "modern-admin@example.com";
 		const owner = await registerOwner(email);
-		const auth = { userId: owner.userId, email, owners: [email], scopes: new Set(ADMIN) };
+		const auth = {
+			userId: owner.userId,
+			email,
+			owners: [email],
+			scopes: new Set(ADMIN),
+			oauthClientId: "client",
+			tokenSub: owner.userId,
+			tokenJti: "jti",
+		};
 		const { handler, codec } = await handlerFor("manage_domain", auth, "modern");
 		const notify = vi
 			.spyOn(notification, "notifyIntentCreated")
@@ -273,15 +298,363 @@ describe("mcp admin tools", () => {
 			const args = { action: "add", domain: "mcp-modern.example", zoneId: "zone-modern" };
 			const first = await handler(args, context());
 			expect(first.resultType).toBe("input_required");
+			const request = (
+				first as unknown as {
+					inputRequests: { approval: { method: string; params: { mode: string } } };
+				}
+			).inputRequests.approval;
+			expect(request.method).toBe("elicitation/create");
+			expect(request.params.mode).toBe("form");
 			const state = await codec.verify(first.requestState as string, context());
-			expect(JSON.stringify(first)).toContain(`/approve/${state.intentId}`);
-			expect(JSON.stringify(first)).toContain("Revisa y aprueba el cambio en example.com");
-			expect((await handler(args, context(state))).resultType).toBe("input_required");
-			expect((await approve(owner, state.intentId)).status).toBe("executed");
-			const done = await handler(args, context(state));
+			expect(JSON.stringify(first)).toContain("mcp-modern.example");
+			expect(JSON.stringify(first)).toContain("zone-modern");
+			expect(JSON.stringify(first)).not.toContain(`/approve/${state.intentId}`);
+			const polled = await handler({ intentId: state.intentId }, context());
+			expect(polled.resultType).toBeUndefined();
+			expect(polled.structuredContent).toMatchObject({
+				status: "pending",
+				intentId: state.intentId,
+			});
+			const pending = await handler(args, context(state));
+			expect(pending.structuredContent).toMatchObject({
+				status: "pending",
+				intentId: state.intentId,
+			});
+			const done = await handler(
+				args,
+				context(state, {
+					inputResponses: {
+						approval: { action: "accept", content: { decision: "approve" } },
+					},
+				}),
+			);
 			expect(done.structuredContent).toMatchObject({
 				status: "executed",
 				intentId: state.intentId,
+			});
+			expect(
+				await db
+					.prepare("SELECT id FROM domains WHERE domain = ?")
+					.bind("mcp-modern.example")
+					.first(),
+			).not.toBeNull();
+			const event = await db
+				.prepare("SELECT payload_json FROM ops_events WHERE id = ?")
+				.bind(`approval.approved:${state.intentId}`)
+				.first<{ payload_json: string }>();
+			expect(JSON.parse(event!.payload_json)).toMatchObject({ channel: "mcp_client" });
+		} finally {
+			notify.mockRestore();
+		}
+	});
+
+	it("falls back to URL elicitation for modern clients that only declare url mode", async () => {
+		const email = "modern-url-admin@example.com";
+		const owner = await registerOwner(email);
+		const auth = {
+			userId: owner.userId,
+			email,
+			owners: [email],
+			scopes: new Set(ADMIN),
+			oauthClientId: "client",
+			tokenSub: owner.userId,
+			tokenJti: "jti",
+		};
+		const { handler, codec } = await handlerFor("manage_domain", auth, "modern");
+		const notify = vi
+			.spyOn(notification, "notifyIntentCreated")
+			.mockRejectedValue(new Error("offline"));
+		const urlCapabilities = { elicitation: { url: {} } };
+		try {
+			const args = { action: "add", domain: "mcp-url.example", zoneId: "zone-url" };
+			const first = await handler(args, context(undefined, { capabilities: urlCapabilities }));
+			expect(first.resultType).toBe("input_required");
+			const request = (
+				first as unknown as {
+					inputRequests: { approval: { method: string; params: { mode: string; url: string } } };
+				}
+			).inputRequests.approval;
+			expect(request.method).toBe("elicitation/create");
+			expect(request.params.mode).toBe("url");
+			const state = await codec.verify(first.requestState as string, context());
+			expect(request.params.url).toBe(`${ORIGIN}/approve/${state.intentId}`);
+			expect(JSON.stringify(first)).toContain("Revisa y aprueba el cambio en example.com");
+			const stillPending = await handler(args, context(state, { capabilities: urlCapabilities }));
+			expect(stillPending.resultType).toBeUndefined();
+			expect(stillPending.structuredContent).toMatchObject({
+				status: "pending",
+				intentId: state.intentId,
+				approvalUrl: `${ORIGIN}/approve/${state.intentId}`,
+			});
+			const urlStateFormAttempt = await handler(
+				args,
+				context(state, {
+					capabilities: urlCapabilities,
+					inputResponses: {
+						approval: { action: "accept", content: { decision: "approve" } },
+					},
+				}),
+			);
+			expect(urlStateFormAttempt.structuredContent).toMatchObject({
+				status: "pending",
+				intentId: state.intentId,
+			});
+			const urlStateFormDenyAttempt = await handler(
+				args,
+				context(state, {
+					capabilities: urlCapabilities,
+					inputResponses: {
+						approval: { action: "accept", content: { decision: "deny" } },
+					},
+				}),
+			);
+			expect(urlStateFormDenyAttempt.structuredContent).toMatchObject({
+				status: "pending",
+				intentId: state.intentId,
+			});
+			expect(
+				await db
+					.prepare("SELECT decision, consumed_at FROM approvals WHERE token = ?")
+					.bind(state.intentId)
+					.first(),
+			).toEqual({ decision: null, consumed_at: null });
+			expect((await approve(owner, state.intentId)).status).toBe("executed");
+			const done = await handler(args, context(state, { capabilities: urlCapabilities }));
+			expect(done.structuredContent).toMatchObject({
+				status: "executed",
+				intentId: state.intentId,
+			});
+		} finally {
+			notify.mockRestore();
+		}
+	});
+
+	it("returns stale instead of a blank form when a pending request cannot be rendered", async () => {
+		const auth = {
+			userId: "ghost-view-owner",
+			email: "ghost-view@example.com",
+			owners: ["ghost-view@example.com"],
+			scopes: new Set(ADMIN),
+			oauthClientId: "client",
+			tokenSub: "ghost-view-owner",
+			tokenJti: "jti",
+		};
+		const { handler } = await handlerFor("manage_domain", auth, "modern");
+		const notify = vi
+			.spyOn(notification, "notifyIntentCreated")
+			.mockRejectedValue(new Error("offline"));
+		try {
+			const result = await handler(
+				{ action: "add", domain: "mcp-stale-view.example", zoneId: "zone-stale" },
+				context(),
+			);
+			expect(result.resultType).toBeUndefined();
+			expect(result.structuredContent).toMatchObject({ status: "stale" });
+		} finally {
+			notify.mockRestore();
+		}
+	});
+
+	it("treats bare elicitation {} as form and falls back to pending JSON with no elicitation capability", async () => {
+		const email = "modern-caps-admin@example.com";
+		const owner = await registerOwner(email);
+		const auth = {
+			userId: owner.userId,
+			email,
+			owners: [email],
+			scopes: new Set(ADMIN),
+			oauthClientId: "client",
+			tokenSub: owner.userId,
+			tokenJti: "jti",
+		};
+		const { handler } = await handlerFor("manage_domain", auth, "modern");
+		const notify = vi
+			.spyOn(notification, "notifyIntentCreated")
+			.mockRejectedValue(new Error("offline"));
+		try {
+			const bare = await handler(
+				{ action: "add", domain: "mcp-bare-cap.example", zoneId: "zone-bare" },
+				context(undefined, { capabilities: { elicitation: {} } }),
+			);
+			expect(bare.resultType).toBe("input_required");
+			expect(
+				(
+					bare as unknown as {
+						inputRequests: { approval: { params: { mode: string } } };
+					}
+				).inputRequests.approval.params.mode,
+			).toBe("form");
+			const noCap = await handler(
+				{ action: "add", domain: "mcp-no-cap.example", zoneId: "zone-none" },
+				context(undefined, { capabilities: {} }),
+			);
+			expect(noCap.resultType).toBeUndefined();
+			expect(noCap.structuredContent).toMatchObject({
+				status: "pending",
+				approvalUrl: expect.stringContaining("/approve/"),
+			});
+		} finally {
+			notify.mockRestore();
+		}
+	});
+
+	it("keeps secret-revealing approvals on the web URL and never accepts them as an inline form", async () => {
+		const email = "modern-secret-admin@example.com";
+		const owner = await registerOwner(email);
+		const auth = {
+			userId: owner.userId,
+			email,
+			owners: [email],
+			scopes: new Set([...ADMIN, "keys:write"]),
+			oauthClientId: "client",
+			tokenSub: owner.userId,
+			tokenJti: "jti",
+		};
+		await insertMailbox(db, {
+			mailbox_id: "mbx_form_secret",
+			primary_address: "form-secret@mcp-kinds.example",
+			display_name: null,
+			status: "active",
+			owner_email: email,
+		});
+		const { handler, codec } = await handlerFor("manage_api_key", auth, "modern");
+		const capabilities = { elicitation: { form: {}, url: {} } };
+		const notify = vi
+			.spyOn(notification, "notifyIntentCreated")
+			.mockRejectedValue(new Error("offline"));
+		try {
+			const args = {
+				action: "create",
+				mailboxId: "mbx_form_secret",
+				body: {
+					environment: "test",
+					sender: "form-secret@mcp-kinds.example",
+					scopes: ["transactional:status"],
+				},
+			};
+			const first = await handler(args, context(undefined, { capabilities }));
+			expect(first.resultType).toBe("input_required");
+			const request = (
+				first as unknown as {
+					inputRequests: { approval: { params: { mode: string } } };
+				}
+			).inputRequests.approval;
+			expect(request.params.mode).toBe("url");
+			const state = await codec.verify(first.requestState as string, context());
+			const retried = await handler(
+				args,
+				context(state, {
+					capabilities,
+					inputResponses: {
+						approval: { action: "accept", content: { decision: "approve" } },
+					},
+				}),
+			);
+			expect(retried.structuredContent).toMatchObject({
+				status: "pending",
+				intentId: state.intentId,
+			});
+			const row = await db
+				.prepare("SELECT decision, consumed_at FROM approvals WHERE token = ?")
+				.bind(state.intentId)
+				.first();
+			expect(row).toEqual({ decision: null, consumed_at: null });
+			const keys = (await (
+				await mailboxStub(env as Env, "mbx_form_secret").fetch(
+					"https://mailbox-do/transactional/api-keys",
+				)
+			).json()) as { keys?: unknown[] };
+			expect(keys.keys ?? []).toHaveLength(0);
+		} finally {
+			notify.mockRestore();
+		}
+	});
+
+	it("keeps secret-revealing kinds pending over the modern wire when the client only declares form", async () => {
+		const email = "modern-secret-wire@example.com";
+		const owner = await registerOwner(email);
+		const auth = {
+			userId: owner.userId,
+			email,
+			owners: [email],
+			scopes: new Set([...ADMIN, "keys:write"]),
+			oauthClientId: "client",
+			tokenSub: owner.userId,
+			tokenJti: "jti",
+		};
+		await insertMailbox(db, {
+			mailbox_id: "mbx_form_secret_wire",
+			primary_address: "form-secret-wire@mcp-kinds.example",
+			display_name: null,
+			status: "active",
+			owner_email: email,
+		});
+		const codec = await makeIntentCodec(TEST_SECRET, owner.userId);
+		const handler = createMcpHandler(
+			(context) => {
+				const server = new McpServer(
+					{ name: "test", version: "1" },
+					{ requestState: { verify: codec.verify } },
+				);
+				registerTools(server, env as Env, auth as never, "http://localhost", {
+					era: context.era,
+					codec,
+				});
+				return server;
+			},
+			{ legacy: "stateless" },
+		);
+		const notify = vi
+			.spyOn(notification, "notifyIntentCreated")
+			.mockRejectedValue(new Error("offline"));
+		try {
+			const response = await handler.fetch(
+				new Request("http://localhost/mcp", {
+					method: "POST",
+					headers: {
+						"content-type": "application/json",
+						accept: "application/json, text/event-stream",
+						"mcp-protocol-version": "2026-07-28",
+						"mcp-method": "tools/call",
+						"mcp-name": "manage_api_key",
+					},
+					body: JSON.stringify({
+						jsonrpc: "2.0",
+						id: 1,
+						method: "tools/call",
+						params: {
+							name: "manage_api_key",
+							arguments: {
+								action: "create",
+								mailboxId: "mbx_form_secret_wire",
+								body: {
+									environment: "test",
+									sender: "form-secret-wire@mcp-kinds.example",
+									scopes: ["transactional:status"],
+								},
+							},
+							_meta: {
+								"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+								"io.modelcontextprotocol/clientCapabilities": {
+									elicitation: { form: {} },
+								},
+							},
+						},
+					}),
+				}),
+			);
+			expect(response.status, await response.clone().text()).toBe(200);
+			const text = await response.text();
+			const data = text.startsWith("event:") ? text.match(/^data: (.+)$/m)?.[1] : text;
+			const parsed = JSON.parse(data ?? "") as {
+				error?: unknown;
+				result?: { resultType?: string; structuredContent?: Record<string, unknown> };
+			};
+			expect(parsed.error).toBeUndefined();
+			expect(parsed.result?.resultType).not.toBe("input_required");
+			expect(parsed.result?.structuredContent).toMatchObject({
+				status: "pending",
+				approvalUrl: expect.stringContaining("/approve/"),
 			});
 		} finally {
 			notify.mockRestore();
@@ -713,16 +1086,24 @@ describe("mcp intent principal, approver binding and approval-fatigue limits", (
 		expect(result.status).toBe("pending");
 	});
 
-	it("refuses the 6th live pending intent for one token subject", async () => {
+	it("allows the relaxed pending quota, then refuses one over it", async () => {
 		const c = await registerOwner("principal-cap@example.com");
 		const auth = authFor(c, "principal-cap@example.com");
-		for (let i = 0; i < 5; i++) {
-			const { result } = await pending(auth, `cap-${i}@example.com`);
-			expect(result.isError, String(i)).not.toBe(true);
+		const now = new Date().toISOString();
+		const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+		for (let i = 0; i < MAX_PENDING_INTENTS_PER_SUB - 1; i++) {
+			await db
+				.prepare(
+					"INSERT INTO approvals (token, kind, created_at, expires_at, payload_hash, origin, token_sub) VALUES (?, 'domain_add', ?, ?, ?, 'mcp', ?)",
+				)
+				.bind(`cap-seed-${i}`, now, expires, "a".repeat(64), c.userId)
+				.run();
 		}
-		const sixth = await pending(auth, "cap-5@example.com");
-		expect(sixth.result.isError).toBe(true);
-		expect(JSON.stringify(sixth.result)).toContain("too_many_pending_approvals");
+		const lastAllowed = await pending(auth, "cap-last@example.com");
+		expect(lastAllowed.result.isError).not.toBe(true);
+		const over = await pending(auth, "cap-over@example.com");
+		expect(over.result.isError).toBe(true);
+		expect(JSON.stringify(over.result)).toContain("too_many_pending_approvals");
 		// A different subject is unaffected.
 		expect((await pending(authFor(a, emailA), "cap-other@example.com")).result.isError).not.toBe(
 			true,

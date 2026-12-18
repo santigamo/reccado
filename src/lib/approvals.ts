@@ -1,8 +1,9 @@
 /**
- * Human approval of an agent-originated action (owner-session web click on `/approve/:id`).
+ * Human approval of an agent-originated action: the owner approves either inline via an MCP
+ * client's form elicitation or on the web at `/approve/:id` / the inbox approvals pane.
  *
  * The mailbox Durable Object remains the send authority. This module mints an
- * unguessable intent, renders only the frozen snapshot, and — after a human
+ * unguessable intent, renders only the frozen snapshot, and — after an owner
  * approval bound to that exact intent (id + payload_hash) — consumes the row once and hands the DO
  * a short-lived proof. No other caller can make an `mcp` draft send.
  *
@@ -29,6 +30,7 @@ import {
 	canonicalJson,
 	controlPlaneKind,
 	hashPayload,
+	MCP_INTENT_TTL_MS,
 	ownerForUser,
 } from "./control-plane-intents";
 import { ControlPlaneRefusal, renderWithSafetyNet } from "./control-plane-registry";
@@ -42,7 +44,7 @@ import { classifySensitive } from "./sensitive-mail";
 
 export { registerControlPlaneKind, requestControlPlaneChange } from "./control-plane-intents";
 
-const MCP_TTL_MS = 10 * 60 * 1000;
+const MCP_TTL_MS = MCP_INTENT_TTL_MS;
 const PROOF_TTL_MS = 60 * 1000;
 
 export type IntentStatusName =
@@ -87,8 +89,8 @@ export type IntentView = {
 	expiresAt: string | null;
 };
 
-/** Approval is web-only: the owner session on `/approve/:id`. Telegram only notifies. */
-export type ApprovalChannel = "web";
+/** Where the owner approved: the web session on `/approve/:id` or an inline MCP client form. Telegram only notifies. */
+export type ApprovalChannel = "web" | "mcp_client";
 
 export type McpApprovalProof = {
 	intentId: string;
@@ -829,12 +831,13 @@ async function buildView(
 /**
  * Human approval of one intent.
  *
- * `payloadHash` is what the approver was shown (web page / Telegram button prefix is
- * resolved to the full hash by the caller after loading the row). It must equal the stored
- * hash, so an approval can never apply to a payload other than the one rendered. `approver`
- * is the owner's user id on the web, or the operator's Telegram user id on Telegram; the
- * caller is responsible for having authenticated it (owner session / operator allowlist).
- * The agent has no code path here: nothing reachable over MCP calls this function.
+ * `payloadHash` is what the approver was shown (web page / inline form; the web route posts the
+ * hash the page rendered). It must equal the stored hash, so an approval can never apply to a
+ * payload other than the one rendered. `approver` is the owner's user id; the caller is
+ * responsible for authenticating it (owner web session on the web route, or the MCP token's
+ * owner principal after a user-submitted form decision in the MCP handler). The agent itself
+ * has no way to approve: only an owner-authenticated web session or the client's form response
+ * reaches this function.
  */
 export async function approveIntent(
 	env: Env,
@@ -861,6 +864,11 @@ export async function approveIntent(
 	}
 	// Multi-owner safety: an MCP intent is approved only by the owner whose token created it.
 	if (row.token_sub && row.token_sub !== input.approver) {
+		return { ...(await getIntentStatus(env, input.id)), error: "forbidden" };
+	}
+	// A kind whose execute result carries a one-time secret must be approved on the web page,
+	// where the owner's HTTP response can show it once; an inline MCP approval would discard it.
+	if (input.channel === "mcp_client" && controlPlaneKind(row.kind)?.redact) {
 		return { ...(await getIntentStatus(env, input.id)), error: "forbidden" };
 	}
 	// The owner a control-plane change executes as: the web approver.

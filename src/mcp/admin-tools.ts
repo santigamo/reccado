@@ -73,7 +73,7 @@ const TOOLS: Record<
 	},
 	manage_domain: {
 		description:
-			"Add, provision, update or disable a domain. update applies immediately (undoable with `restore`); add, provision and disable need the owner's approval on the web approval page.",
+			"Add, provision, update or disable a domain. update applies immediately (undoable with `restore`); add, provision and disable need the owner's approval (inline in the client or on the web approval page).",
 		actions: {
 			add: {
 				kind: "domain_add",
@@ -111,7 +111,7 @@ const TOOLS: Record<
 	},
 	manage_routing: {
 		description:
-			"Add/remove aliases, upsert/remove routing rules, and ask Cloudflare to deliver an address to this Reccado (route_address). Alias and rule changes apply immediately, except a forward rule whose destination is outside the owner's domains. route_address always needs the owner's approval on the web approval page: it creates one Cloudflare Email Routing rule for an existing active mailbox/alias address and never changes or deletes an existing rule; after approval the status result says created, already routed, or why it was refused (detail.reason/message/remedy).",
+			"Add/remove aliases, upsert/remove routing rules, and ask Cloudflare to deliver an address to this Reccado (route_address). Alias and rule changes apply immediately, except a forward rule whose destination is outside the owner's domains. route_address always needs the owner's approval (inline in the client or on the web approval page): it creates one Cloudflare Email Routing rule for an existing active mailbox/alias address and never changes or deletes an existing rule; after approval the status result says created, already routed, or why it was refused (detail.reason/message/remedy).",
 		actions: {
 			alias_add: { kind: "alias_add", schema: obj({ aliasAddress: z.string().min(3), mailboxId }) },
 			alias_remove: { kind: "alias_remove", schema: obj({ aliasAddress: z.string().min(3) }) },
@@ -369,8 +369,8 @@ async function runIntent(
 	pruneRates(rates);
 	const retry = ctx ? resolveIntentRetry(ctx) : undefined;
 	const given = typeof params.intentId === "string" ? params.intentId : undefined;
-	if (retry && given && retry !== given) throw new Error("invalid_request_state");
-	const existing = retry ?? given;
+	if (retry && given && retry.intentId !== given) throw new Error("invalid_request_state");
+	const existing = retry?.intentId ?? given;
 	const message = `Revisa y aprueba el cambio en ${new URL(origin).host}`;
 	const transform = (status: Record<string, unknown>) =>
 		stripSecrets(status) as Record<string, unknown>;
@@ -385,6 +385,8 @@ async function runIntent(
 			expiresAt: row.expires_at,
 			origin,
 			message,
+			actor: { userId: auth.userId },
+			retry: Boolean(retry),
 			transform,
 		});
 	}
@@ -432,6 +434,8 @@ async function runIntent(
 		expiresAt: created.expiresAt,
 		origin,
 		message,
+		actor: { userId: auth.userId },
+		retry: false,
 		transform,
 	});
 }
@@ -452,7 +456,7 @@ function register(
 	server.registerTool(
 		tool,
 		{
-			description: `${description} ${perCall} A direct change returns {status:"applied", result, snapshotIds} (undo with the restore tool). A change that needs owner approval returns a pending approval with a web URL (the owner approves only on that page; Telegram just notifies); re-call with intentId to check its status/result.`,
+			description: `${description} ${perCall} A direct change returns {status:"applied", result, snapshotIds} (undo with the restore tool). A change that needs owner approval shows an inline approval form when your client supports form elicitation; otherwise it returns a pending approval with a web URL. Re-call with intentId to check status/result.`,
 			inputSchema: opSchema as z.ZodObject,
 			outputSchema: z.record(z.string(), z.unknown()),
 			annotations: ANNOTATIONS,
@@ -597,7 +601,7 @@ export function registerAdminTools(
 		);
 	single(
 		"remove_suppression",
-		"Remove an address from a mailbox's suppression list. Needs the owner's approval on the web approval page.",
+		"Remove an address from a mailbox's suppression list. Needs the owner's approval (inline in the client or on the web approval page).",
 		"suppression_remove",
 		{
 			mailboxId,

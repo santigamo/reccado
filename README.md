@@ -536,13 +536,16 @@ and read health, ops and configuration. Extra scopes unlock the rest: `mail:send
 blocks, `[links](https://…)` (http/https/mailto only), `-`/`1.` lists, `#` headings (a bold line),
 `>` quotes and `---` rules. The server renders it once into a sanitised HTML part and a matching
 plain-text part (links as `text (url)`); raw HTML in the Markdown is escaped, never passed through.
-With `mail:send`, the `send` tool asks you to approve that exact message: the approval page shows the
-formatted version as it will go out, with every link's target written next to it, and the HTML is
-part of the frozen payload the approval is bound to. You can also skip the request: open the
-agent's draft in your inbox and press Send yourself (it goes out exactly as you see it; if the
-agent changes it after you opened it, nothing is sent and you are asked to review it again), or
-edit it, which makes it your draft. The agent itself can never send, and Telegram cannot send an
-agent's draft.
+With `mail:send`, the `send` tool asks you to approve that exact message. Clients that support MCP
+form elicitation render the approval inline: a server-rendered summary (recipients, subject, text,
+attachments and warnings) with an approve/deny decision, so the message goes out without leaving
+the client. Other clients return a pending link to `https://<your-host>/approve/<id>` signed in as
+the owner, where the page shows the formatted version as it will go out, with every link's target
+written next to it; the HTML is part of the frozen payload the approval is bound to. You can also
+skip the request: open the agent's draft in your inbox and press Send yourself (it goes out
+exactly as you see it; if the agent changes it after you opened it, nothing is sent and you are
+asked to review it again), or edit it, which makes it your draft. The agent itself can never send,
+and Telegram cannot send an agent's draft.
 
 **Connect a client the standard way** — one URL, then a browser login. No setup step on your side:
 
@@ -566,10 +569,12 @@ fallback.
 
 **Approval is only for irreversible actions.** Sends, API-key create/rotate/scopes (they issue a
 secret), suppression removal, domain add/provision/disable, and aliases or forward rules pointing
-outside your domains return a pending approval (frozen payload, bound by hash) and a link:
-open `https://<your-host>/approve/<id>` signed in as the owner, review what the server renders, and
-approve or deny. Approval happens **only there**; Telegram just sends a notice with the link (no
-✅/❌ buttons). The agent can never approve. Approvals expire after 10 minutes and are single use.
+outside your domains create a frozen approval bound by hash. Clients that declare form elicitation
+show the approval inline and the owner approves there; clients without it get a pending result with
+a link to open `https://<your-host>/approve/<id>` signed in as the owner, review what the server
+renders, and approve or deny. Secret-revealing API-key kinds are always approved on that web page so
+the one-time secret is shown only to the owner there. Telegram just sends a notice with the link (no
+✅/❌ buttons). The agent can never approve. Approvals expire after 1 hour and are single use.
 **Everything else applies directly** with its scope (templates, internal aliases, mailbox changes,
 key revoke, …), keeps a before-snapshot, and can be undone with the `restore` tool. See
 [`docs/OPERATIONS.md`](docs/OPERATIONS.md) and [`SECURITY.md`](SECURITY.md).

@@ -71,7 +71,7 @@ const STATUS_COPY: Record<string, StatusCopy> = {
 	expired: {
 		label: "Expired",
 		title: "This request has expired",
-		body: "Requests last 10 minutes. Nothing was sent or changed. If you still want it, ask the agent to request it again.",
+		body: "Requests last 1 hour. Nothing was sent or changed. If you still want it, ask the agent to request it again.",
 		tone: "muted",
 	},
 	stale: {

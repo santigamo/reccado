@@ -36,11 +36,13 @@ informed decision from the user/supervisor.
 ### Outbound sending
 
 - **An agent may read, draft and act on mailbox content, but every outbound send it initiates over
-  MCP requires the owner's approval, bound to the exact payload (`payload_hash`), given only with
+  MCP requires the owner's approval, bound to the exact payload (`payload_hash`), given either
+  inline through the MCP client's form-mode elicitation response (accepted decision bound to the
+  intent and the owner-token principal, single use, recorded with channel `mcp_client`) or with
   the owner web session on this origin, through `POST /api/approvals/:id/approve` (same-Origin
   required, session re-read with the cookie cache off): from `/approve/:id` or from the inbox
   approvals pane (`/inbox`, the reading pane). Kinds that reveal a secret are approved only on
-  `/approve/:id`. The URL returned to the agent is always `/approve/:id` and is never
+  `/approve/:id`. The fallback approval URL is always `/approve/:id` and is never
   pre-authenticated. Never from Telegram (it sends a notice with that link for critical requests —
   no ✅/❌ buttons), never by an agent: the agent can never approve.** The same approval gates a short list of irreversible /
   exfiltrating control-plane kinds, for any token: `api_key_create`, `api_key_rotate`,
@@ -174,9 +176,11 @@ actual repo state, fix this section rather than trusting it blindly.
   (`src/lib/mcp-scopes.ts`). `tools/list` shows only the tools whose scope was granted; a call
   missing a scope gets the spec `insufficient_scope` signal naming it. `send` and the critical
   control-plane kinds only create an _approval_ (table `approvals`, frozen payload +
-  `payload_hash`, 10 min, single use) that the owner approves with the owner web session on
-  `/approve/:id` or in the inbox approvals pane (secret-revealing kinds on `/approve/:id` only;
-  both use `POST /api/approvals/:id/approve` with the `payload_hash`) (Telegram carries a notice with the link, no buttons; passkeys/WebAuthn were removed
+  `payload_hash`, 1 h, single use; max 25 live pending per token subject) that the owner approves
+  inline through form-mode elicitation when the client declares it (except secret-revealing kinds)
+  or with the owner web session on `/approve/:id` / the inbox approvals pane (secret-revealing
+  kinds on `/approve/:id` only; web approvals use `POST /api/approvals/:id/approve` with the
+  `payload_hash`) (Telegram carries a notice with the link, no buttons; passkeys/WebAuthn were removed
   — the `0024` passkey table stays, unused). Besides approving, the owner may open an agent draft
   in the web composer and send it directly (fingerprint-bound `owner-web-send.v1` proof, see
   "Outbound sending"; `draft_changed` if the agent edited it meanwhile) or edit it, which takes it
