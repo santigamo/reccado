@@ -1,17 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getApproval, getMailboxForOwner, insertOpsEvent } from "../db/d1";
-import { buildApprovalUrl, getOrCreatePendingIntent } from "../lib/approvals";
+import { getOrCreatePendingIntent } from "../lib/approvals";
 import { assertPendingCapacity } from "../lib/control-plane-intents";
 import { mailboxStub } from "../lib/mailbox-stub";
 import { notifyIntentCreated } from "../telegram/notify";
-import { mcpToolError, mcpToolResultJson } from "./errors";
-import {
-	respondWithIntent,
-	resolveIntentRetry,
-	statusForIntent,
-	type IntentFlow,
-} from "./intent-flow";
+import { mcpToolError } from "./errors";
+import { intentResponse, resolveIntentRetry, type IntentFlow } from "./intent-flow";
 import { assertScope, scopeFilteredServer } from "./scopes";
 import type { McpSendAuth } from "./types";
 
@@ -29,7 +24,7 @@ export function registerSendTool(
 		"send",
 		{
 			description:
-				"Request human approval to send an agent-created draft (from save_draft), or check an existing intent. The owner reviews the exact message, formatted version included, and nothing is sent unless they approve it; you can never send or approve it yourself. The owner may instead send the saved draft themselves from their web inbox: the request then reads stale and the draft is already sent. A draft the owner edited is theirs and answers draft_not_agent_owned.",
+				"Request human approval to send an agent-created draft (from save_draft), or check an existing intent. Clients that support form elicitation show the approval inline; other clients get a pending result with an approvalUrl and can re-call with intentId to check status. The owner reviews the exact message, formatted version included, and nothing is sent unless they approve it; you can never send or approve it yourself. The owner may instead send the saved draft themselves from their web inbox: the request then reads stale and the draft is already sent. A draft the owner edited is theirs and answers draft_not_agent_owned.",
 			inputSchema: z.object({
 				mailboxId: z.string().min(1),
 				draftId: z.string().min(1),
@@ -71,18 +66,14 @@ export function registerSendTool(
 					)
 						throw new Error("not_found");
 					if ((row.token_sub ?? null) !== (auth.tokenSub ?? null)) throw new Error("not_found");
-					const status = await statusForIntent(env, intentId);
-					if (retry && status.status === "pending" && flow && ctx) {
-						const approvalUrl = buildApprovalUrl(origin, intentId);
-						if (!approvalUrl) throw new Error("invalid_origin");
-						return await respondWithIntent(flow, ctx, {
-							intentId,
-							expiresAt: row.expires_at,
-							approvalUrl,
-							message: `Aprueba el envío en Telegram o revísalo en ${new URL(origin).host}`,
-						});
-					}
-					return mcpToolResultJson(status);
+					return await intentResponse(env, flow, ctx, {
+						intentId,
+						expiresAt: row.expires_at,
+						origin,
+						message: `Revisa y aprueba el envío en ${new URL(origin).host}`,
+						actor: { userId: auth.userId },
+						retry: Boolean(retry),
+					});
 				}
 				const stub = mailboxStub(env, params.mailboxId);
 				const path = `https://mailbox-do/drafts/${encodeURIComponent(params.draftId)}`;
@@ -125,22 +116,13 @@ export function registerSendTool(
 				});
 				intentId = intent.id;
 				if (created) await notifyIntentCreated(env, intent.id).catch(() => undefined);
-				const status = await statusForIntent(env, intent.id);
-				if (status.status !== "pending") return mcpToolResultJson(status);
-				const approvalUrl = buildApprovalUrl(origin, intent.id);
-				if (!approvalUrl) throw new Error("invalid_origin");
-				if (!flow || !ctx)
-					return mcpToolResultJson({
-						status: "pending",
-						intentId: intent.id,
-						approvalUrl,
-						expiresAt: intent.expiresAt,
-					});
-				return await respondWithIntent(flow, ctx, {
+				return await intentResponse(env, flow, ctx, {
 					intentId: intent.id,
 					expiresAt: intent.expiresAt,
-					approvalUrl,
-					message: `Aprueba el envío en Telegram o revísalo en ${new URL(origin).host}`,
+					origin,
+					message: `Revisa y aprueba el envío en ${new URL(origin).host}`,
+					actor: { userId: auth.userId },
+					retry: false,
 				});
 			} catch (error) {
 				const message = error instanceof Error ? error.message : "internal_error";

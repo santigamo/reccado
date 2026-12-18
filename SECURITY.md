@@ -191,8 +191,10 @@ exfiltrate data. Everything else applies directly, with a before-snapshot so `re
   `domain_provision`, `domain_disable`; `address_route` (`manage_routing` `route_address`: one
   Cloudflare Email Routing rule delivering an existing address to this Worker, via the same
   `routeAddress` as the web "Route it"; no MCP path calls Cloudflare before approval). The tool creates an intent in `approvals` (`origin='mcp'`)
-  and returns a URL (`input_required` URL-mode elicitation on 2026 clients; `{status:"pending",
-  intentId, confirmUrl}` on legacy clients, which re-call the tool with `intentId`).
+  and returns an approval request: an inline form-mode elicitation on modern clients that declare
+  `elicitation.form` (except secret-revealing kinds), URL-mode elicitation on clients that only
+  declare `elicitation.url`, or `{status:"pending", intentId, approvalUrl, expiresAt}` on legacy /
+  no-elicitation clients, which re-call the tool with `intentId`.
 - **Applied directly (with its scope).** Templates, `api_key_templates` (a key's template
   allow-list), `api_key_revoke`, mailbox kinds, internal aliases and rules, `domain_update`,
   `restore`, `reconcile_stale`, `update_messages`. Each keeps an `admin.before_snapshot` + ops
@@ -213,25 +215,32 @@ exfiltrate data. Everything else applies directly, with a before-snapshot so `re
   MCP**; they stay CLI/web only.
 - **How approval works.** The intent stores a frozen payload and `payload_hash`; a send uses the
   snapshot, never the live draft, and editing the draft afterwards yields `intent_stale`. Intents
-  expire after 10 minutes, are single use, and their status rows are kept 30 days. The owner
-  approves **only** with a Better Auth owner web session on this origin, through
-  `POST /api/approvals/:id/approve`, from one of two pages: `https://<host>/approve/:id` (the URL
-  the tool returns to the agent; never pre-authenticated) or the inbox approvals pane (`/inbox`,
-  the reading pane, fed by `GET /api/approvals`, which renders each item through the same
-  server-side view as `/approve/:id`). Either way the endpoint re-reads the session with the cookie
-  cache off, requires a same-origin `Origin` (a missing one is refused), and takes the payload
-  hash the owner was shown; a hash that no longer matches is `stale`. Kinds that reveal a secret
-  (`api_key_create` / rotate / `api_key_scopes`) are approved only on `/approve/:id`; the inbox
-  links there. Never from Telegram, never by an agent. Template bodies are shown in full (HTML as
-  escaped source, linked hosts, warnings for external or unsafe links, a diff), plus API-key
-  recipient policy, template allow-list and DMARC `rua` targets; a registry safety net appends any
-  payload field a kind did not render. **Telegram only sends a notice with the link for these
-  critical requests, with no ✅/❌ buttons, and sends no notices for direct changes.** The agent can
-  never approve: it holds no web session. Intents record the requesting OAuth client / token
-  `sub` / `jti`; only that principal can read an intent's status and only the same owner can
-  approve it. At most 5 live pending MCP intents per token subject; Telegram notices are
-  coalesced to one per minute. Audit fields (`intent_id`, `payload_hash`, OAuth `client_id`, token
-  `sub`/`jti`, `approved_via`) land in `outbound_sends` and `ops_events`.
+  expire after 1 hour, are single use, and their status rows are kept 30 days. Modern MCP clients
+  that declare `elicitation.form` receive an inline, server-rendered summary (never agent-authored
+  text) and a required approve/deny decision; on the retried request with an accepted `approve`
+  result the MCP handler executes the approval as the owner-token principal (`channel:
+  mcp_client`), with no browser hop. The owner may instead approve with a Better Auth owner web
+  session on this origin, through `POST /api/approvals/:id/approve`, from `https://<host>/approve/:id`
+  (the never-pre-authenticated fallback URL) or the inbox approvals pane (`/inbox`, fed by
+  `GET /api/approvals`, which renders each item through the same server-side view as
+  `/approve/:id`). The web endpoint re-reads the session with the cookie cache off, requires a
+  same-origin `Origin` (a missing one is refused), and takes the payload hash the owner was shown;
+  a hash that no longer matches is `stale`. Form-mode responses are untrusted client input: the
+  server validates the decision shape, binds it to the same frozen intent/payload hash and owner
+  principal, and never accepts an `approve` decision from an account other than the owner. Kinds
+  that reveal a secret (`api_key_create` / rotate / `api_key_scopes`) are approved only on
+  `/approve/:id` (never via inline form) so the one-time secret appears only in that web response;
+  the inbox links there. Never from Telegram, never by an agent. Template bodies are shown in full
+  (HTML as escaped source, linked hosts, warnings for external or unsafe links, a diff), plus
+  API-key recipient policy, template allow-list and DMARC `rua` targets; a registry safety net
+  appends any payload field a kind did not render. **Telegram only sends a notice with the link for
+  these critical requests, with no ✅/❌ buttons, and sends no notices for direct changes.** The
+  agent can never approve: approval only comes from an owner-authenticated web session or the
+  client's user-submitted form decision. Intents record the requesting OAuth client / token `sub` /
+  `jti`; only that principal can read an intent's status and only the same owner can approve it. At
+  most 25 live pending MCP intents per token subject; Telegram notices are coalesced to one per
+  minute. Audit fields (`intent_id`, `payload_hash`, OAuth `client_id`, token `sub`/`jti`,
+  `approved_via`) land in `outbound_sends` and `ops_events`.
 - **Secrets never reach the agent.** `api_key_create` / rotate / `api_key_scopes` show the secret
   once, in the owner's approve response on the approval page; only the redacted result is stored in
   `result_json` and tool results strip `secret|token|plaintext`.

@@ -509,8 +509,24 @@ describe("mcp send approval", () => {
 			}
 		)._registeredTools.send!.handler;
 		const params = { mailboxId: draft.mailboxId, draftId: draft.draftId };
-		const context = (state?: unknown) =>
-			({ mcpReq: { requestState: () => state } }) as unknown as ServerContext;
+		const context = (
+			state?: unknown,
+			options: {
+				capabilities?: Record<string, unknown>;
+				inputResponses?: Record<string, unknown>;
+			} = {},
+		) =>
+			({
+				mcpReq: {
+					requestState: () => state,
+					envelope: {
+						"io.modelcontextprotocol/clientCapabilities": options.capabilities ?? {
+							elicitation: { form: {} },
+						},
+					},
+					...(options.inputResponses ? { inputResponses: options.inputResponses } : {}),
+				},
+			}) as unknown as ServerContext;
 		const notify = vi
 			.spyOn(notification, "notifyIntentCreated")
 			.mockRejectedValue(new Error("offline"));
@@ -521,27 +537,203 @@ describe("mcp send approval", () => {
 			const second = await codec.verify(b.requestState as string, context());
 			expect(first.intentId).toBe(second.intentId);
 			expect(notify).toHaveBeenCalledTimes(1);
-			expect(JSON.stringify(a)).toContain(`/approve/${first.intentId}`);
-			expect(JSON.stringify(a)).toContain("Aprueba el envío en Telegram o revísalo en example.com");
+			expect(
+				(a as unknown as { inputRequests: { approval: { params: { mode: string } } } })
+					.inputRequests.approval.params.mode,
+			).toBe("form");
+			expect(JSON.stringify(a)).toContain("Revisar envío");
+			expect(JSON.stringify(a)).toContain("Tool send");
+			expect(JSON.stringify(a)).not.toContain("Telegram");
 			const pending = await handler(params, context(first));
-			expect(pending.resultType).toBe("input_required");
+			expect(pending.resultType).toBeUndefined();
+			expect(pending.structuredContent).toMatchObject({
+				status: "pending",
+				intentId: first.intentId,
+				approvalUrl: `${ORIGIN}/approve/${first.intentId}`,
+			});
 			const shared = env as Env;
 			const oldSecret = shared.BETTER_AUTH_SECRET;
 			shared.BETTER_AUTH_SECRET = TEST_SECRET;
 			try {
-				expect(
-					(await webApprove(shared, { userId: owner.userId }, { id: first.intentId })).status,
-				).toBe("sent");
+				const sent = await handler(
+					params,
+					context(first, {
+						inputResponses: {
+							approval: { action: "accept", content: { decision: "approve" } },
+						},
+					}),
+				);
+				expect(sent.structuredContent).toMatchObject({
+					status: "sent",
+					intentId: first.intentId,
+				});
 			} finally {
 				shared.BETTER_AUTH_SECRET = oldSecret;
 			}
-			const sent = await handler(params, context(first));
-			expect(sent.structuredContent).toMatchObject({ status: "sent", intentId: first.intentId });
 			expect(await messageCount(draft.stub)).toBe(1);
 			expect(await sentRows(draft.draftId)).toHaveLength(1);
+			const event = await db
+				.prepare("SELECT payload_json FROM ops_events WHERE id = ?")
+				.bind(`approval.approved:${first.intentId}`)
+				.first<{ payload_json: string }>();
+			expect(JSON.parse(event!.payload_json)).toMatchObject({ channel: "mcp_client" });
 		} finally {
 			notify.mockRestore();
 		}
+	});
+
+	it("approves a draft inline over the modern MCP wire and sends once", async () => {
+		const owner = await registerOwner("mcp-http-form-owner@example.com");
+		const draft = await mcpDraft("Mensaje de prueba HTTP");
+		await db
+			.prepare("UPDATE mailboxes SET owner_email = ? WHERE mailbox_id = ?")
+			.bind("mcp-http-form-owner@example.com", draft.mailboxId)
+			.run();
+		const auth = {
+			userId: owner.userId,
+			email: "mcp-http-form-owner@example.com",
+			scopes: new Set(["mail:send"]),
+			oauthClientId: "client",
+			tokenSub: owner.userId,
+			tokenJti: "jti",
+		};
+		const codec = await makeIntentCodec(TEST_SECRET, owner.userId);
+		const handler = createMcpHandler(
+			(context) => {
+				const server = new McpServer(
+					{ name: "test", version: "1" },
+					{ requestState: { verify: codec.verify } },
+				);
+				registerSendTool(server, env as Env, auth, "http://localhost", {
+					era: context.era,
+					codec,
+				});
+				return server;
+			},
+			{ legacy: "stateless" },
+		);
+		const callSend = async (extraParams: Record<string, unknown> = {}) => {
+			const response = await handler.fetch(
+				new Request("http://localhost/mcp", {
+					method: "POST",
+					headers: {
+						"content-type": "application/json",
+						accept: "application/json, text/event-stream",
+						"mcp-protocol-version": "2026-07-28",
+						"mcp-method": "tools/call",
+						"mcp-name": "send",
+					},
+					body: JSON.stringify({
+						jsonrpc: "2.0",
+						id: 1,
+						method: "tools/call",
+						params: {
+							name: "send",
+							arguments: { mailboxId: draft.mailboxId, draftId: draft.draftId },
+							...extraParams,
+							_meta: {
+								"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+								"io.modelcontextprotocol/clientCapabilities": {
+									elicitation: { form: {} },
+								},
+							},
+						},
+					}),
+				}),
+			);
+			expect(response.status, await response.clone().text()).toBe(200);
+			const text = await response.text();
+			const data = text.startsWith("event:") ? text.match(/^data: (.+)$/m)?.[1] : text;
+			return JSON.parse(data ?? "") as { result: Record<string, unknown> };
+		};
+		const first = await callSend();
+		expect(first.result.resultType).toBe("input_required");
+		const request = (
+			first.result as {
+				inputRequests: { approval: { params: { mode: string; message: string } } };
+			}
+		).inputRequests.approval;
+		expect(request.params.mode).toBe("form");
+		expect(request.params.message).toContain("Mensaje de prueba HTTP");
+		const state = first.result.requestState as string;
+		expect(typeof state).toBe("string");
+		const intentId = (await codec.verify(state, { mcpReq: {} } as ServerContext)).intentId;
+		const shared = env as Env;
+		const oldSecret = shared.BETTER_AUTH_SECRET;
+		shared.BETTER_AUTH_SECRET = TEST_SECRET;
+		try {
+			const done = await callSend({
+				requestState: state,
+				inputResponses: {
+					approval: { action: "accept", content: { decision: "approve" } },
+				},
+			});
+			expect(done.result.structuredContent).toMatchObject({
+				status: "sent",
+				intentId,
+			});
+		} finally {
+			shared.BETTER_AUTH_SECRET = oldSecret;
+		}
+		expect(await messageCount(draft.stub)).toBe(1);
+		expect(await sentRows(draft.draftId)).toHaveLength(1);
+	});
+
+	it("denies an intent when the inline form decision is deny", async () => {
+		const owner = await registerOwner("mcp-form-deny@example.com");
+		const draft = await mcpDraft("deny");
+		await db
+			.prepare("UPDATE mailboxes SET owner_email = ? WHERE mailbox_id = ?")
+			.bind("mcp-form-deny@example.com", draft.mailboxId)
+			.run();
+		const auth = {
+			userId: owner.userId,
+			email: "mcp-form-deny@example.com",
+			scopes: new Set(["mail:send"]),
+			tokenSub: owner.userId,
+		};
+		const codec = await makeIntentCodec(TEST_SECRET, owner.userId);
+		const server = new McpServer(
+			{ name: "test", version: "1" },
+			{ requestState: { verify: codec.verify } },
+		);
+		registerSendTool(server, env as Env, auth, ORIGIN, { era: "modern", codec });
+		const handler = (
+			server as unknown as {
+				_registeredTools: Record<
+					string,
+					{
+						handler: (args: object, ctx: ServerContext) => Promise<Record<string, unknown>>;
+					}
+				>;
+			}
+		)._registeredTools.send!.handler;
+		const params = { mailboxId: draft.mailboxId, draftId: draft.draftId };
+		const context = (state?: unknown, inputResponses?: Record<string, unknown>) =>
+			({
+				mcpReq: {
+					requestState: () => state,
+					envelope: {
+						"io.modelcontextprotocol/clientCapabilities": {
+							elicitation: { form: {} },
+						},
+					},
+					...(inputResponses ? { inputResponses } : {}),
+				},
+			}) as unknown as ServerContext;
+		const first = await handler(params, context());
+		const state = await codec.verify(first.requestState as string, context());
+		const denied = await handler(
+			params,
+			context(state, {
+				approval: { action: "accept", content: { decision: "deny" } },
+			}),
+		);
+		expect(denied.structuredContent).toMatchObject({
+			status: "denied",
+			intentId: state.intentId,
+		});
+		expect(await messageCount(draft.stub)).toBe(0);
 	});
 	it("shows the frozen mail escaped and drops any agent summary", () => {
 		const extracted = fieldsFromSnapshot({

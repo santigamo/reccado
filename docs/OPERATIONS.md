@@ -18,7 +18,8 @@ setup/deploy steps, see the [README Deploy guide](../README.md#deploy-your-own) 
   manual replay.
 - Outbound sending from the UI, Telegram, and the MCP endpoint still requires explicit human
   confirmation through `request-send` then `confirm-send` (for MCP-originated drafts, the owner's
-  web approval at `/approve/:id`); there is no fully automated send path on
+  inline form decision in a client that declares `elicitation.form`, or web approval at
+  `/approve/:id` / the inbox when not); there is no fully automated send path on
   those surfaces. The transactional API is the one deliberate exception: an operator-created,
   mailbox-bound API key is an explicit pre-authorization, and sends made with it skip the
   per-message confirm step (see `SECURITY.md`).
@@ -429,8 +430,9 @@ columns from `0029` stay). `pnpm run d1:migrate:dev` applies whatever is pending
   reconnect and re-consent with the new scopes.
 - Telegram "Send" buttons and pending sends created before `0022` carry no payload hash and fail
   closed — re-draft those replies.
-- Passkeys are gone and Telegram ✅/❌ approval is gone: approve only on `/approve/:id` with the
-  owner web session (Telegram sends a notice with the link).
+- Passkeys are gone and Telegram ✅/❌ approval is gone: approve inline through form-mode
+  elicitation when the client supports it (except secret-revealing kinds), or on `/approve/:id`
+  with the owner web session (Telegram sends a notice with the link).
 - `/mcp` only answers on hosts it knows: localhost, the deployment origin, and
   `MCP_ALLOWED_HOSTS` (comma-separated; `env.dev` sets `inbox.imsanti.dev`). A new custom domain
   must be added there.
@@ -815,13 +817,18 @@ tokens, consent and registration in one D1 batch.
 destination is outside the owner's domains, `api_key_create`, `api_key_rotate`, `api_key_scopes`,
 `suppression_remove`, `domain_add`, `domain_provision`, `domain_disable` and `address_route`
 (`manage_routing` `route_address`: the web "Route it" for one address) create an intent (frozen
-payload + `payload_hash`); the agent receives `https://<host>/approve/<id>`. The owner approves
-**only** on that page signed in as the owner (Origin check, payload hash posted back); Telegram
-sends a notice with the link, with no buttons (check the bridge with `pnpm operator telegram
-status`). API-key secrets are shown once on the page and never reach the agent. Intents expire after
-10 minutes, are single use, and are kept as status rows for 30 days. An `intent_stale` result means
-the draft changed after the request: ask for a new send. Operations are one per call; there are no
-batches. There is no passkey step: approval is as strong as the owner web session.
+payload + `payload_hash`). Modern clients declaring `elicitation.form` get an inline form
+(summary + approve/deny) and approve without leaving the client; clients declaring only URL
+elicitation get `https://<host>/approve/<id>`, and legacy/no-elicitation clients get a pending
+result with `intentId` + `approvalUrl`. The owner can approve on that page signed in as the owner
+(Origin check, payload hash posted back) or in the inbox approvals pane; Telegram sends a notice
+with the link, with no buttons (check the bridge with `pnpm operator telegram status`). API-key
+secrets are shown once on the web page and are never part of inline form approvals or tool results.
+Intents expire after 1 hour, are single use, and are kept as status rows for 30 days; up to 25
+live pending intents are allowed per token subject. An `intent_stale` result means the draft
+changed after the request: ask for a new send. Operations are one per call; there are no batches.
+There is no passkey step: approval is as strong as the owner web session or the client's
+user-submitted form decision.
 
 **Direct changes, restore and reconcile.** Every other write — templates, `api_key_templates`
 (a key's allow-list, edited in place), `api_key_revoke`, mailbox kinds, internal aliases/rules,

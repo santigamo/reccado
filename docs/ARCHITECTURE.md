@@ -29,8 +29,10 @@ Current repo status:
   send.
 - An MCP endpoint (`/mcp`, OAuth 2.1 bearer tokens plus the owner registry) ships read, draft,
   send-request and control-plane tools behind fine-grained `resource:action` scopes (no `admin`); every send
-  and a short list of irreversible / exfiltrating control-plane kinds need owner approval on `/approve/:id`
-  with the owner web session (Telegram only notifies); all other writes apply directly and are undoable via `restore`. See `src/mcp/*`, `docs/plans/mcp-v2.md` and `SECURITY.md`.
+  and a short list of irreversible / exfiltrating control-plane kinds need owner approval, inline
+  through form elicitation or on `/approve/:id` with the owner web session (Telegram only
+  notifies); all other writes apply directly and are undoable via `restore`. See `src/mcp/*`,
+  `docs/plans/mcp-v2.md` and `SECURITY.md`.
 - A transactional REST API MVP (`/v1/.../transactional/...`) ships scoped, mailbox-bound API keys
   for operator-authorized programmatic sends; see `docs/plans/transactional-api.md`,
   `src/do/transactional-*`, and `docs/OPERATIONS.md`.
@@ -193,10 +195,11 @@ provider returned.
 - Public or OSS multi-user MCP should use OAuth 2.1 style scopes per tool.
 - MCP scopes are `resource:action` (`mail:read`, `mail:draft`, `mail:send`, `config:read`, `templates:write`, `keys:write`, …); there is no omnibus `admin`.
 - The agent may read, draft and summarize, but it may not send, nor change the control plane,
-  without the owner's approval (owner web session, on `/approve/:id` or in the inbox approvals pane;
-  secret-revealing kinds on `/approve/:id` only) bound to the exact payload, for sends and the
-  irreversible / exfiltrating control-plane kinds; other control-plane writes apply directly with their narrow scope
-  and a before-snapshot (`restore` undoes them). The owner, in turn, may send an agent-written
+  without the owner's approval (inline form elicitation when the client supports it, or owner web
+  session on `/approve/:id` / in the inbox approvals pane; secret-revealing kinds on `/approve/:id`
+  only) bound to the exact payload, for sends and the irreversible / exfiltrating control-plane
+  kinds; other control-plane writes apply directly with their narrow scope and a before-snapshot
+  (`restore` undoes them). The owner, in turn, may send an agent-written
   draft directly from the web composer (owner web session, bound to the content they were shown,
   `owner-web-send.v1` proof minted only by the web confirm-send route) or edit it, which takes it
   over from the agent; never from Telegram. Any human action outranks the agent's.

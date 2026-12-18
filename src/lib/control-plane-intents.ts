@@ -180,7 +180,8 @@ export type IntentPrincipal = {
 	tokenSub?: string | null;
 	tokenJti?: string | null;
 };
-export const MAX_PENDING_INTENTS_PER_SUB = 5;
+export const MCP_INTENT_TTL_MS = 60 * 60 * 1000;
+export const MAX_PENDING_INTENTS_PER_SUB = 25;
 const bound = (value: string | null | undefined, max: number): string | null =>
 	value ? value.slice(0, max) : null;
 
@@ -306,7 +307,7 @@ export async function requestControlPlaneChange(
 	const payloadHash = await hashPayload(json);
 	const id = newToken();
 	const now = new Date();
-	const expiresAt = new Date(now.getTime() + 600000).toISOString();
+	const expiresAt = new Date(now.getTime() + MCP_INTENT_TTL_MS).toISOString();
 	await env.INDEX_DB.prepare(
 		"INSERT INTO approvals (token, kind, created_at, expires_at, payload_hash, origin, payload_json, oauth_client_id, token_sub, token_jti) VALUES (?, ?, ?, ?, ?, 'mcp', ?, ?, ?, ?)",
 	)

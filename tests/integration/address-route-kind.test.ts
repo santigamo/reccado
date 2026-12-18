@@ -7,7 +7,7 @@ import { insertMailbox } from "#/db/d1";
 import { approvalTitle, fieldLabel, warningText } from "#/lib/approval-copy";
 import { approveIntent, denyIntent, getIntentStatus, getIntentView } from "#/lib/approvals";
 import { listApprovals } from "#/lib/approvals-list";
-import { canonicalJson, hashPayload } from "#/lib/control-plane-intents";
+import { canonicalJson, hashPayload, MCP_INTENT_TTL_MS } from "#/lib/control-plane-intents";
 import { insufficientScope } from "#/lib/mcp-scopes";
 import migrationInitial from "../../migrations/d1/0001_initial.sql?raw";
 import migrationMessageIndex from "../../migrations/d1/0002_message_index.sql?raw";
@@ -286,7 +286,7 @@ describe("address_route: request over MCP", () => {
 		// The frozen payload is exactly {address, domain}; its hash is what approval is bound to.
 		expect(row!.payload_json).toBe(canonicalJson({ address, domain: zone }));
 		expect(row!.payload_hash).toBe(await hashPayload(canonicalJson({ address, domain: zone })));
-		expect(Date.parse(row!.expires_at) - Date.parse(row!.created_at)).toBe(600_000);
+		expect(Date.parse(row!.expires_at) - Date.parse(row!.created_at)).toBe(MCP_INTENT_TTL_MS);
 		expect(notify).toHaveBeenCalledWith(expect.anything(), content.intentId);
 		expect((await poll(content.intentId)).status).toBe("pending");
 		expect(calls).toEqual([]);

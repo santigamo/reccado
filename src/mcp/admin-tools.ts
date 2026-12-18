@@ -380,11 +380,13 @@ async function runIntent(
 		if (row?.origin !== "mcp" || !kinds.includes(row.kind)) throw new Error("not_found");
 		// Only the principal that created an intent may read its status/result.
 		if ((row.token_sub ?? null) !== (auth.tokenSub ?? null)) throw new Error("not_found");
-		return intentResponse(env, retry ? flow : undefined, retry ? ctx : undefined, {
+		return intentResponse(env, flow, ctx, {
 			intentId: existing,
 			expiresAt: row.expires_at,
 			origin,
 			message,
+			actor: { userId: auth.userId },
+			retry: Boolean(retry),
 			transform,
 		});
 	}
@@ -432,6 +434,8 @@ async function runIntent(
 		expiresAt: created.expiresAt,
 		origin,
 		message,
+		actor: { userId: auth.userId },
+		retry: false,
 		transform,
 	});
 }
@@ -452,7 +456,7 @@ function register(
 	server.registerTool(
 		tool,
 		{
-			description: `${description} ${perCall} A direct change returns {status:"applied", result, snapshotIds} (undo with the restore tool). A change that needs owner approval returns a pending approval with a web URL (the owner approves only on that page; Telegram just notifies); re-call with intentId to check its status/result.`,
+			description: `${description} ${perCall} A direct change returns {status:"applied", result, snapshotIds} (undo with the restore tool). A change that needs owner approval shows an inline approval form when your client supports form elicitation; otherwise it returns a pending approval with a web URL. Re-call with intentId to check status/result.`,
 			inputSchema: opSchema as z.ZodObject,
 			outputSchema: z.record(z.string(), z.unknown()),
 			annotations: ANNOTATIONS,
