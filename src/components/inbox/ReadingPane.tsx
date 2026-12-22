@@ -13,6 +13,7 @@ import {
 	Maximize2,
 	Minimize2,
 	MoreHorizontal,
+	OctagonAlert,
 	PanelLeftOpen,
 	Printer,
 	Reply,
@@ -30,6 +31,7 @@ import { Pill } from "#/components/ui/Pill";
 import { useToast } from "#/components/ui/Toast";
 import { cn } from "#/lib/cn";
 import {
+	blockSender,
 	cancelDraft,
 	type Draft,
 	fetchDrafts,
@@ -40,6 +42,7 @@ import {
 	type MessageAction,
 	rawMessageUrl,
 	restoreDraft,
+	unblockSender,
 } from "#/lib/mail";
 import { tint } from "#/lib/mailbox-color";
 import {
@@ -49,11 +52,13 @@ import {
 	replySubject,
 	replyTarget,
 } from "#/lib/reply";
+import { domainOf } from "#/lib/spam";
 import { approvalsForThread } from "#/lib/use-approvals";
 import { useAsyncResource, useThread } from "#/lib/use-mail";
-import { formatCount } from "#/lib/use-unified-mail";
+import { forgetInflight, formatCount } from "#/lib/use-unified-mail";
 import { ApprovalActionBarSlot, ApprovalCardSlot } from "./ApprovalSlot";
 import { useInbox } from "./inbox-context";
+import { SpamDialog } from "./SpamDialog";
 import { ThreadDraftRow } from "./ThreadDraftRow";
 
 /** White card that holds the reading pane (toolbar + content). */
@@ -274,6 +279,7 @@ export function ThreadView({ mailboxId, threadId }: { mailboxId: string; threadI
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const newestRef = useRef<HTMLDivElement>(null);
 	const [unfolded, setUnfolded] = useState(false);
+	const [spamTarget, setSpamTarget] = useState<string | null>(null);
 
 	const index = threads.findIndex((t) => t.mailbox_id === mailboxId && t.id === threadId);
 
@@ -426,6 +432,7 @@ export function ThreadView({ mailboxId, threadId }: { mailboxId: string; threadI
 		else if (key === "#" && state !== "trash") act("trash");
 		// Every message is in the Trash: # is "Delete forever", and it asks first.
 		else if (key === "#") askDeleteForever([{ mailboxId, threadId }]);
+		else if (key === "!" && spamSender && !inSpam) setSpamTarget(spamSender);
 		else if (key === "U") markUnread();
 		else if (key === "r" && threadApprovals.length === 0) reply();
 		else if (key === "a" && threadApprovals.length === 0) reply("reply_all");
@@ -438,6 +445,66 @@ export function ThreadView({ mailboxId, threadId }: { mailboxId: string; threadI
 		document.addEventListener("keydown", onKey);
 		return () => document.removeEventListener("keydown", onKey);
 	}, []);
+
+	// Who "Mark as spam" is about: the newest sender who is not you.
+	const spamSender = [...messages]
+		.reverse()
+		.find((m) => m.direction === "inbound" && !ownAddresses.includes(m.from_addr.toLowerCase()))
+		?.from_addr.toLowerCase();
+	const inSpam = folder.key === "spam";
+
+	/** The list changed under the open conversation: move on and reload. */
+	function leaveAndRefresh() {
+		const target = next ?? prev;
+		if (target) openThread(target.mailbox_id, target.id);
+		else closeThread();
+		forgetInflight();
+		refresh();
+	}
+
+	async function markSpam(pattern: string) {
+		try {
+			await blockSender(pattern);
+		} catch {
+			const domain = domainOf(pattern);
+			toast.show({
+				tone: "danger",
+				message: ownAddresses.some((own) => domainOf(own) === domain)
+					? "Senders on your own domains can't be blocked."
+					: `Could not block ${pattern}. Try again.`,
+			});
+			return;
+		}
+		leaveAndRefresh();
+		toast.show({
+			message: `Blocked ${pattern}`,
+			action: {
+				label: "Undo",
+				onClick: async () => {
+					try {
+						await unblockSender({ pattern });
+					} catch {
+						toast.show({ tone: "danger", message: "Could not undo. Try again." });
+					}
+					forgetInflight();
+					refresh();
+				},
+			},
+		});
+	}
+
+	async function notSpam() {
+		if (!spamSender) return;
+		let removed: string[];
+		try {
+			removed = await unblockSender({ address: spamSender });
+		} catch {
+			toast.show({ tone: "danger", message: "Could not unblock the sender. Try again." });
+			return;
+		}
+		leaveAndRefresh();
+		toast.show({ message: `Unblocked ${removed.join(", ") || spamSender}` });
+	}
 
 	const toolbar = (
 		<div className="flex h-12 shrink-0 items-center gap-1 border-b border-[#EFEFEF] pr-[18px] pl-2 sm:pl-4">
@@ -483,6 +550,19 @@ export function ThreadView({ mailboxId, threadId }: { mailboxId: string; threadI
 							<Trash2 />
 						</IconButton>
 					)}
+					{inSpam ? (
+						<Button variant="secondary" size="sm" onClick={() => void notSpam()}>
+							Not spam
+						</Button>
+					) : spamSender ? (
+						<IconButton
+							title="Mark as spam (!)"
+							aria-label="Mark as spam"
+							onClick={() => setSpamTarget(spamSender)}
+						>
+							<OctagonAlert />
+						</IconButton>
+					) : null}
 					<IconButton
 						title="Mark as unread (Shift+U)"
 						aria-label="Mark as unread"
@@ -683,6 +763,9 @@ export function ThreadView({ mailboxId, threadId }: { mailboxId: string; threadI
 	return (
 		<ReadingPaneFrame>
 			{toolbar}
+			{spamTarget ? (
+				<SpamDialog address={spamTarget} onClose={() => setSpamTarget(null)} onBlock={markSpam} />
+			) : null}
 			{content}
 			<ApprovalActionBarSlot
 				mailboxId={mailboxId}

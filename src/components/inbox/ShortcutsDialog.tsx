@@ -33,6 +33,7 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
 			["e", "Archive (or move to inbox)"],
 			["#", "Delete (in Trash: delete forever, asks first)"],
 			["Shift + u", "Mark as unread"],
+			["!", "Mark as spam"],
 			["j / k", "Older / newer conversation"],
 			["Esc or u", "Back to the list"],
 		],

@@ -30,6 +30,7 @@ import {
 	type SenderEnv,
 	type SenderIdentity,
 } from "../lib/sender-identity";
+import { isBlockedSender } from "../lib/spam";
 import {
 	buildParticipants,
 	type ParticipantSource,
@@ -52,6 +53,7 @@ import {
 	takeUploadGrant,
 	transferDraftAttachmentsToMessage,
 } from "./mailbox-draft-attachments";
+import { parseReportsFilter, type ReportsFilter, reportsClause } from "./mailbox-filters";
 import { ingestInboundEmail, recordRealtimeEvent, searchMessages } from "./mailbox-ingest";
 import {
 	createPurgeTables,
@@ -75,6 +77,7 @@ import {
 } from "./mailbox-realtime";
 import { MAILBOX_SCHEMA_SQL } from "./mailbox-schema";
 import { API_KEY_EVENT_TYPES, API_KEY_EVENTS_TABLE_SQL } from "./mailbox-schema-content";
+import { applySpam, type SpamChange } from "./mailbox-spam";
 import {
 	applyBulkAction,
 	type BulkAction,
@@ -273,25 +276,6 @@ function visibleClause(
 	return `${folder}${reportsClause(alias, reports)}`;
 }
 
-/**
- * Automated mail (DMARC aggregate reports, src/lib/automated-mail.ts) in a list
- * or a search. Absent: everything, as MCP has always seen it. `exclude`: the
- * web's normal folders, where a report is neither listed nor counted, and a
- * conversation made only of reports disappears while a person's conversation
- * that happens to hold one stays. `only`: the web's "DMARC reports" view.
- */
-export type ReportsFilter = "exclude" | "only";
-
-export function parseReportsFilter(value: string | null | undefined): ReportsFilter | undefined {
-	return value === "exclude" || value === "only" ? value : undefined;
-}
-
-function reportsClause(alias: string, reports: ReportsFilter | undefined): string {
-	if (reports === "exclude") return ` AND ${alias}.automated_kind IS NULL`;
-	if (reports === "only") return ` AND ${alias}.automated_kind IS NOT NULL`;
-	return "";
-}
-
 /** Where a page of the thread list ends: its last row's sort key. */
 export type ThreadListCursor = { receivedAt: string; id: string };
 
@@ -415,6 +399,8 @@ export type MailboxCounts = Record<ThreadListState | "all", FolderCounts> & {
 	 * on arrival, so `unread` is normally 0; the web shows no badge for it.
 	 */
 	reports: FolderCounts;
+	/** Mail from blocked senders, outside the trash. Also in no other figure. */
+	spam: FolderCounts;
 };
 
 /**
@@ -436,6 +422,7 @@ export function folderCounts(sql: SqlStorage): MailboxCounts {
 		all: empty(),
 		drafts: 0,
 		reports: empty(),
+		spam: empty(),
 	};
 	const rows = sql
 		.exec<{ folder: string; threads: number; unread: number; messages: number }>(
@@ -452,11 +439,21 @@ export function folderCounts(sql: SqlStorage): MailboxCounts {
        SELECT 'reports', COUNT(DISTINCT thread_id),
               COUNT(DISTINCT CASE WHEN is_read = 0 THEN thread_id END),
               COUNT(*)
-         FROM messages WHERE automated_kind IS NOT NULL`,
+         FROM messages WHERE automated_kind = 'dmarc_report'
+       UNION ALL
+       SELECT 'spam', COUNT(DISTINCT thread_id),
+              COUNT(DISTINCT CASE WHEN is_read = 0 THEN thread_id END),
+              COUNT(*)
+         FROM messages WHERE automated_kind = 'spam' AND state != 'trash'`,
 		)
 		.toArray();
 	for (const row of rows) {
-		if (row.folder === "all" || row.folder === "reports" || isThreadListState(row.folder)) {
+		if (
+			row.folder === "all" ||
+			row.folder === "reports" ||
+			row.folder === "spam" ||
+			isThreadListState(row.folder)
+		) {
 			counts[row.folder] = { threads: row.threads, unread: row.unread, messages: row.messages };
 		}
 	}
@@ -2033,6 +2030,10 @@ export class MailboxDurableObject extends DurableObject<Env> {
 			const body = (await request.json()) as { action: string };
 			return Response.json(this.applyMessageAction(messageId, body.action));
 		}
+		if (url.pathname === "/spam" && request.method === "POST") {
+			const change = (await request.json()) as SpamChange;
+			return Response.json({ changed: applySpam(this.ctx.storage.sql, change) });
+		}
 		if (url.pathname === "/bulk-actions" && request.method === "POST") {
 			const body = (await request.json()) as { action: BulkAction; target: BulkTarget };
 			const sql = this.ctx.storage.sql;
@@ -3006,6 +3007,7 @@ export class MailboxDurableObject extends DurableObject<Env> {
 				mailboxId: message.mailboxId,
 				transactionSync: (fn) => this.ctx.storage.transactionSync(fn),
 				authMail: this.env,
+				isBlockedSender: (address) => isBlockedSender(this.env.INDEX_DB, address),
 			},
 			message,
 		);

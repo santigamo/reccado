@@ -153,6 +153,7 @@ async function searchAllMailboxes(env: Env, query: string): Promise<SearchResult
 		const url = new URL("https://mailbox-do/search");
 		url.searchParams.set("q", query);
 		url.searchParams.set("limit", String(SEARCH_CAP_PER_MAILBOX));
+		url.searchParams.set("reports", "no_spam");
 		const response = await stub.fetch(url.toString());
 		if (!response.ok) continue;
 		const payload = (await response.json()) as { results?: Array<{ message_id: string }> };

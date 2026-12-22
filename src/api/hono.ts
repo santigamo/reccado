@@ -11,12 +11,14 @@ import { registerApprovalRoutes } from "./approval-routes";
 import { type getAuthContext, requireAuth } from "./auth";
 import { handleAuthRequest, handleSetPasswordRequest } from "./better-auth";
 import { registerCloudflareReadRoutes } from "./cloudflare-routes";
+import { registerImageSenderRoutes } from "./image-sender-routes";
 import {
 	registerAdminRoutes,
 	registerMailboxRoutes,
 	registerMailboxSuppressionRoutes,
 } from "./mailbox-routes";
 import { registerOAuthClientRoutes } from "./oauth-client-routes";
+import { registerSpamRoutes } from "./spam-routes";
 import { registerTelegramRoutes } from "./telegram-routes";
 
 export type ApiBindings = {
@@ -473,6 +475,8 @@ export function createApiApp(): Hono<ApiBindings> {
 		c.json(await routingAdmin.deleteRule(c.env, c.get("auth")!, { ruleId: c.req.param("ruleId") })),
 	);
 	registerMailboxRoutes(api);
+	registerSpamRoutes(api);
+	registerImageSenderRoutes(api);
 	registerMailboxSuppressionRoutes(api);
 	registerAdminRoutes(api);
 	registerOAuthClientRoutes(api);

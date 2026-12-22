@@ -1,8 +1,8 @@
 import { getMailboxForOwner, listMailboxesByOwner } from "../db/d1";
 import type { DraftAttachmentDto } from "../do/mailbox-draft-attachments";
-import { isInstanceAuthSender } from "../lib/auth-mail";
-import { MAX_TOTAL_ATTACHMENT_BYTES } from "../lib/attachment-limits";
 import { approvalProofSecret } from "../lib/approvals";
+import { MAX_TOTAL_ATTACHMENT_BYTES } from "../lib/attachment-limits";
+import { isInstanceAuthSender } from "../lib/auth-mail";
 import { storeDraftUpload } from "../lib/draft-attachment-upload";
 import { DRAFT_UPLOAD_TTL_MS, signDraftUploadToken } from "../lib/draft-upload-token";
 import { sanitizeOwnerHtml } from "../lib/html-sanitize";
@@ -170,6 +170,7 @@ type RawMessage = {
 	raw_r2_key: string;
 	sensitive_kind: StoredSensitiveKind | null;
 	sensitive_classified: number;
+	automated_kind?: string | null;
 	parse_status?: string;
 	attachments: Array<{
 		id: string;
@@ -218,6 +219,8 @@ export class McpMailboxFacade {
 			url.searchParams.set("state", state);
 		}
 		if (unread !== undefined) url.searchParams.set("unread", String(unread));
+		// Spam stays out of what an agent browses.
+		url.searchParams.set("reports", "no_spam");
 		const response = await stub.fetch(url.toString());
 		if (!response.ok) {
 			throw new Error("internal_error");
@@ -229,7 +232,7 @@ export class McpMailboxFacade {
 				if (!response.ok) throw new Error("internal_error");
 				const full = (await response.json()) as { messages: RawMessage[] };
 				const visible = full.messages
-					.filter((message) => !this.isInstanceAuth(message))
+					.filter((message) => !this.isInstanceAuth(message) && message.automated_kind !== "spam")
 					.sort((a, b) => a.received_at.localeCompare(b.received_at));
 				const latest = visible[visible.length - 1];
 				if (!latest) return null;
@@ -285,6 +288,7 @@ export class McpMailboxFacade {
 		const url = new URL("https://mailbox-do/search");
 		url.searchParams.set("q", query);
 		url.searchParams.set("limit", String(Math.min(limit, 50)));
+		url.searchParams.set("reports", "no_spam");
 		// Without the sensitive scope the DO matches sensitive messages on subject,
 		// sender and recipients only, so a hit is not an oracle for hidden bodies.
 		if (this.auth.scopes.has("mail:read:sensitive")) url.searchParams.set("sensitive", "1");

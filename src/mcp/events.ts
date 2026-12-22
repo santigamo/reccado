@@ -156,6 +156,7 @@ export function createMcpEventsExtension(
 					 FROM message_index
 					 WHERE mailbox_id IN (${placeholders})
 					   AND state NOT IN ('sent', 'draft')
+					   AND labels_json NOT LIKE '%"spam"%'
 					   AND (
 					     received_at > ?
 					     OR (received_at = ? AND (mailbox_id > ? OR (mailbox_id = ? AND message_local_id > ?)))

@@ -18,6 +18,7 @@ import { UnreadDot } from "#/components/mail/ThreadListItem";
 import { Avatar } from "#/components/ui/Avatar";
 import { Menu } from "#/components/ui/Menu";
 import { Pill } from "#/components/ui/Pill";
+import { useToast } from "#/components/ui/Toast";
 import { isPreviewableImage } from "#/lib/attachment-preview";
 import { cn } from "#/lib/cn";
 import { formatDayTime, formatFullDate } from "#/lib/dates";
@@ -36,6 +37,7 @@ import {
 } from "#/lib/mail";
 import { splitQuotedText } from "#/lib/quoted-text";
 import { linkifySegments } from "#/lib/rich-text";
+import { imageTrustPattern, trustImages, useTrustsImages } from "#/lib/use-image-senders";
 
 /**
  * Renders an email's stored HTML body inside a sandboxed, auto-resizing iframe.
@@ -317,29 +319,6 @@ function FileIcon({ att }: { att: Attachment }) {
 	return <File />;
 }
 
-const TRUSTED_KEY = "reccado.showImagesFrom";
-
-/** Senders whose images you chose to always show (this browser only). */
-function trustedSenders(): string[] {
-	try {
-		const parsed = JSON.parse(window.localStorage.getItem(TRUSTED_KEY) ?? "[]") as unknown;
-		return Array.isArray(parsed) ? parsed.map(String) : [];
-	} catch {
-		return [];
-	}
-}
-
-function trustSender(address: string): void {
-	try {
-		const list = trustedSenders();
-		if (!list.includes(address)) {
-			window.localStorage.setItem(TRUSTED_KEY, JSON.stringify([...list, address].slice(-500)));
-		}
-	} catch {
-		// Storage unavailable: this message still shows its images.
-	}
-}
-
 /**
  * One message inside an open thread (Paper "Inbox — Reading, no approval"):
  * avatar, sender and time, the address line with "View original", the body,
@@ -384,11 +363,12 @@ export function MessageItem({
 	const senderName = isOutbound
 		? ownName?.trim() || "me"
 		: displayName(message.from_addr, message.from_name);
-	const [showImages, setShowImages] = useState(
-		() =>
-			isOutbound ||
-			(typeof window !== "undefined" && trustedSenders().includes(senderAddress.toLowerCase())),
-	);
+	const [shownOnce, setShownOnce] = useState(false);
+	const trusted = useTrustsImages(senderAddress);
+	// A spoofed sender in Spam gets no benefit from a trusted domain.
+	const showImages = isOutbound || shownOnce || (trusted && message.automated_kind !== "spam");
+	const trustPattern = imageTrustPattern(senderAddress);
+	const toast = useToast();
 
 	if (!open) {
 		const preview =
@@ -577,7 +557,7 @@ export function MessageItem({
 							<button
 								type="button"
 								className="font-medium text-text underline decoration-1 hover:text-ink"
-								onClick={() => setShowImages(true)}
+								onClick={() => setShownOnce(true)}
 							>
 								Show images
 							</button>
@@ -585,11 +565,16 @@ export function MessageItem({
 								type="button"
 								className="font-medium text-text underline decoration-1 hover:text-ink"
 								onClick={() => {
-									trustSender(senderAddress.toLowerCase());
-									setShowImages(true);
+									setShownOnce(true);
+									trustImages(trustPattern).catch(() =>
+										toast.show({
+											tone: "danger",
+											message: `Could not save that for ${trustPattern}. Try again.`,
+										}),
+									);
 								}}
 							>
-								Always from {senderAddress}
+								Always from {trustPattern}
 							</button>
 						</span>
 					</div>

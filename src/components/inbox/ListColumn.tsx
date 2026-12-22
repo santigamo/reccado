@@ -14,6 +14,7 @@ import {
 	MailOpen,
 	Minus,
 	MoreHorizontal,
+	OctagonAlert,
 	PanelLeftClose,
 	RefreshCw,
 	SearchX,
@@ -392,6 +393,13 @@ export function ThreadsList({
 						Show all
 					</Button>
 				}
+			/>
+		) : folder.key === "spam" ? (
+			<EmptyState
+				icon={<OctagonAlert />}
+				className="justify-start pt-24"
+				title="No spam"
+				hint="Mail from senders you mark as spam lands here, without notifications."
 			/>
 		) : folder.key === "reports" ? (
 			<EmptyState

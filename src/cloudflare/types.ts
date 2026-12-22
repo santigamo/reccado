@@ -59,7 +59,7 @@ export type MailboxIngestResult = {
 	 * mail the inbox hides (`messages.automated_kind`, src/lib/automated-mail.ts);
 	 * null for ordinary mail. Absent from older DOs: treat as ordinary.
 	 */
-	automatedKind?: AutomatedKind | null;
+	automatedKind?: AutomatedKind | "spam" | null;
 	/**
 	 * Set on `duplicate` when the message this delivery repeats was deleted
 	 * forever by the owner: it stays deleted (do/mailbox-purge.ts).

@@ -4,7 +4,7 @@
  *
  *   /inbox                              all mailboxes, Inbox folder
  *   /inbox?mailbox=<id>                 one mailbox (scope)
- *   /inbox?folder=approvals|drafts|sent|archive|trash|all|reports
+ *   /inbox?folder=approvals|drafts|sent|archive|trash|all|spam|reports
  *   /inbox?q=<text>                     search (in the current scope + folder)
  *   /inbox?unread=true                  only conversations with something unread
  *   /inbox?folder=approvals&approval=<id>
@@ -52,6 +52,7 @@ const FOLDER_KEYS: InboxFolderKey[] = [
 	"archive",
 	"trash",
 	"all",
+	"spam",
 	"reports",
 ];
 
@@ -124,6 +125,7 @@ export const FOLDER_LABELS: Record<InboxFolderKey, string> = {
 	archive: "Archive",
 	trash: "Trash",
 	all: "All mail",
+	spam: "Spam",
 	reports: "DMARC reports",
 };
 
