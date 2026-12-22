@@ -6,6 +6,7 @@ import {
 	Mails,
 	Menu as MenuIcon,
 	MoreHorizontal,
+	OctagonAlert,
 	PenLine,
 	Send,
 	ShieldCheck,
@@ -35,6 +36,7 @@ const PRIMARY: { key: InboxFolderKey; icon: ReactNode }[] = [
 const OVERFLOW: { key: InboxFolderKey; icon: ReactNode }[] = [
 	{ key: "trash", icon: <Trash2 /> },
 	{ key: "all", icon: <Mails /> },
+	{ key: "spam", icon: <OctagonAlert /> },
 	// Automated DMARC aggregate reports: stored, never in another folder or count.
 	{ key: "reports", icon: <FileChartColumn /> },
 ];

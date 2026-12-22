@@ -124,7 +124,7 @@ export const bulkActionSchema = z
 		folder: z
 			.object({
 				state: z.enum(["inbox", "archive", "trash", "sent"]).nullable(),
-				reports: z.enum(["only"]).optional(),
+				reports: z.enum(["only", "spam"]).optional(),
 			})
 			.optional(),
 	})
@@ -193,9 +193,10 @@ export const confirmSendSchema = z.object({
 /**
  * The web never lists automated reports (DMARC aggregate reports) in its
  * folders or search; `reports=only` asks for them instead, for the "DMARC
- * reports" view. MCP talks to the mailbox DO directly and is not filtered.
+ * reports" view, and `reports=spam` for the Spam view. MCP talks to the mailbox
+ * DO directly and filters spam there.
  */
-const webReportsSchema = z.enum(["only"]).optional();
+const webReportsSchema = z.enum(["only", "spam"]).optional();
 
 export const searchQuerySchema = z.object({
 	q: z.string().min(1),

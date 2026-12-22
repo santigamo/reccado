@@ -360,6 +360,7 @@ export function sumCounts(
 		all: ZERO(),
 		drafts: 0,
 		reports: ZERO(),
+		spam: ZERO(),
 	};
 	for (const id of mailboxIds) {
 		const c = summary.byMailbox[id];
@@ -370,10 +371,12 @@ export function sumCounts(
 			total[key].messages += c[key].messages;
 		}
 		total.drafts += c.drafts;
-		const reports = total.reports!;
-		reports.threads += c.reports?.threads ?? 0;
-		reports.unread += c.reports?.unread ?? 0;
-		reports.messages += c.reports?.messages ?? 0;
+		for (const key of ["reports", "spam"] as const) {
+			const sum = total[key]!;
+			sum.threads += c[key]?.threads ?? 0;
+			sum.unread += c[key]?.unread ?? 0;
+			sum.messages += c[key]?.messages ?? 0;
+		}
 	}
 	return total;
 }

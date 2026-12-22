@@ -379,6 +379,7 @@ describe("folder counts", () => {
 			all: { threads: 0, unread: 0, messages: 0 },
 			drafts: 0,
 			reports: { threads: 0, unread: 0, messages: 0 },
+			spam: { threads: 0, unread: 0, messages: 0 },
 		});
 	});
 

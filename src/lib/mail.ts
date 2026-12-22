@@ -158,10 +158,17 @@ export type MessageAction = "mark_read" | "mark_unread" | "archive" | "trash" | 
  * Folders the backend actually supports. `drafts` is special (own table);
  * `reports` lists the automated DMARC reports every other folder leaves out.
  */
-export type FolderKey = "inbox" | "sent" | "drafts" | "archive" | "trash" | "all" | "reports";
+export type FolderKey =
+	"inbox" | "sent" | "drafts" | "archive" | "trash" | "all" | "spam" | "reports";
 
-/** Which messages a folder is made of: people's mail (default) or automated reports. */
-export type FolderMail = "people" | "reports";
+/** Which messages a folder is made of: people's mail (default), spam or automated reports. */
+export type FolderMail = "people" | "reports" | "spam";
+
+/** The `reports` query value that asks the server for a folder's mail. */
+function reportsParam(mail: FolderMail | undefined): "only" | "spam" | undefined {
+	if (mail === "reports") return "only";
+	return mail === "spam" ? "spam" : undefined;
+}
 
 export type Folder = {
 	key: FolderKey;
@@ -170,7 +177,7 @@ export type Folder = {
 	state: Exclude<MessageState, "draft"> | null;
 	/** drafts uses the /drafts endpoint instead of /threads */
 	kind: "threads" | "drafts";
-	/** Set on the reports view only. */
+	/** Set on the Spam and reports views only. */
 	mail?: FolderMail;
 };
 
@@ -181,12 +188,15 @@ export const FOLDERS: Folder[] = [
 	{ key: "archive", label: "Archive", state: "archive", kind: "threads" },
 	{ key: "trash", label: "Trash", state: "trash", kind: "threads" },
 	{ key: "all", label: "All mail", state: null, kind: "threads" },
+	{ key: "spam", label: "Spam", state: null, kind: "threads", mail: "spam" },
 	{ key: "reports", label: "DMARC reports", state: null, kind: "threads", mail: "reports" },
 ];
 
 /** Is this message one the folder lists? Mirrors the server's `reports` filter. */
 export function inFolderMail(message: Pick<Message, "automated_kind">, mail?: FolderMail): boolean {
-	return mail === "reports" ? Boolean(message.automated_kind) : !message.automated_kind;
+	if (mail === "spam") return message.automated_kind === "spam";
+	if (mail === "reports") return message.automated_kind === "dmarc_report";
+	return !message.automated_kind;
 }
 
 // --------------------------------------------------------------------------
@@ -228,7 +238,8 @@ export async function fetchThreads(
 ): Promise<ThreadRow[]> {
 	const params = new URLSearchParams({ limit: String(opts.limit ?? 50) });
 	if (opts.state) params.set("state", opts.state);
-	if (opts.mail === "reports") params.set("reports", "only");
+	const reports = reportsParam(opts.mail);
+	if (reports) params.set("reports", reports);
 	if (opts.cursor) params.set("cursor", opts.cursor);
 	if (opts.unread) params.set("unread", "true");
 	const data = await json<{ threads: ThreadRow[] }>(
@@ -325,7 +336,7 @@ export function inScope<T extends { state: string }>(
 export type BulkTarget =
 	| { threadIds: string[]; scope: ThreadScope }
 	| { messageIds: string[] }
-	| { folder: { state: Exclude<MessageState, "draft"> | null; reports?: "only" } };
+	| { folder: { state: Exclude<MessageState, "draft"> | null; reports?: "only" | "spam" } };
 
 /**
  * One action on many messages of a mailbox in one request: whole conversations,
@@ -400,8 +411,9 @@ export async function markFolderRead(
 	mailboxId: string,
 	folder: { state: Exclude<MessageState, "draft"> | null; mail?: FolderMail },
 ): Promise<ChangedMessage[]> {
+	const reports = reportsParam(folder.mail);
 	return runBulkAction(mailboxId, "mark_read", {
-		folder: { state: folder.state, ...(folder.mail === "reports" ? { reports: "only" } : {}) },
+		folder: { state: folder.state, ...(reports ? { reports } : {}) },
 	});
 }
 
@@ -712,6 +724,8 @@ export type MailboxCounts = {
 	drafts: number;
 	/** Automated DMARC reports, kept out of every figure above. Older servers omit it. */
 	reports?: FolderCounts;
+	/** Mail from blocked senders, also kept out of every figure above. */
+	spam?: FolderCounts;
 };
 
 export async function fetchCounts(mailboxId: string): Promise<MailboxCounts> {
@@ -726,7 +740,8 @@ export async function searchMessageIds(
 	mail?: FolderMail,
 ): Promise<string[]> {
 	const params = new URLSearchParams({ q, limit: String(limit) });
-	if (mail === "reports") params.set("reports", "only");
+	const reports = reportsParam(mail);
+	if (reports) params.set("reports", reports);
 	const data = await json<{ results: Array<{ message_id: string }> }>(
 		await fetch(`${base(mailboxId)}/search?${params.toString()}`),
 	);
@@ -820,6 +835,27 @@ export function summarizeThread(
 		latest_recipient_names_json: latest.recipient_names_json ?? null,
 		participants: buildParticipants(visible),
 	};
+}
+
+/** Mark a sender (`user@host` or `@host`) as spam in every mailbox. */
+export async function blockSender(pattern: string): Promise<void> {
+	await json(
+		await fetch("/api/blocked-senders", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ pattern }),
+		}),
+	);
+}
+
+/** Undo one block (`pattern`), or lift whatever blocks an `address` ("Not spam"). */
+export async function unblockSender(
+	by: { pattern: string } | { address: string },
+): Promise<string[]> {
+	const data = await json<{ removed: string[] }>(
+		await fetch(`/api/blocked-senders?${new URLSearchParams(by).toString()}`, { method: "DELETE" }),
+	);
+	return data.removed;
 }
 
 export function rawMessageUrl(mailboxId: string, messageId: string): string {

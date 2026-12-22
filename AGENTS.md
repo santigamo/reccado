@@ -207,7 +207,7 @@ actual repo state, fix this section rather than trusting it blindly.
   `0022` approvals, `0024` passkey (unused), `0025`–`0028` audit/approval metadata, intent payload,
   pending uniqueness, `0029` `mcp_client_policies` + `approvals.approved_via`/`auto_refused`,
   `0030` drops `mcp_client_policies`, `0031` adds `offline_access` to stored OAuth client scopes,
-  `0032` `mcp_tasks`, `0033` `delivery_events`; `0023` does not exist). Tier B proper
+  `0032` `mcp_tasks`, `0033` `delivery_events`, `0034` `blocked_senders`; `0023` does not exist). Tier B proper
   (Workflows, EmailAgent drafting, RAG/Vectorize, AI Gateway) has not started — do not claim it. Cloudflare Email Sending lifecycle events are
   consumed by the `inbox-mcp-email-events` Queue and hard-bounce/complaint suppressions are
   enforced in the mailbox DO. The per-domain Email Sending event subscription is now created and

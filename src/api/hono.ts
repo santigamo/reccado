@@ -17,6 +17,7 @@ import {
 	registerMailboxSuppressionRoutes,
 } from "./mailbox-routes";
 import { registerOAuthClientRoutes } from "./oauth-client-routes";
+import { registerSpamRoutes } from "./spam-routes";
 import { registerTelegramRoutes } from "./telegram-routes";
 
 export type ApiBindings = {
@@ -473,6 +474,7 @@ export function createApiApp(): Hono<ApiBindings> {
 		c.json(await routingAdmin.deleteRule(c.env, c.get("auth")!, { ruleId: c.req.param("ruleId") })),
 	);
 	registerMailboxRoutes(api);
+	registerSpamRoutes(api);
 	registerMailboxSuppressionRoutes(api);
 	registerAdminRoutes(api);
 	registerOAuthClientRoutes(api);

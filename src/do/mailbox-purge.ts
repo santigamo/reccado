@@ -30,6 +30,7 @@
  * (message_index, telegram_links, telegram_retained). One ops event is written
  * per operation when it finishes, with counts only.
  */
+import { reportsClause } from "./mailbox-filters";
 
 type SqlStorage = DurableObjectState["storage"]["sql"];
 
@@ -173,12 +174,6 @@ export function isR2KeyReferenced(sql: SqlStorage, key: string): boolean {
 /** A sent copy's raw key is a marker (`sent/<draftId>`), not an R2 object. */
 const SENT_MARKER_PREFIX = "sent/";
 
-function reportsClause(reports: "exclude" | "only" | undefined): string {
-	if (reports === "exclude") return " AND automated_kind IS NULL";
-	if (reports === "only") return " AND automated_kind IS NOT NULL";
-	return "";
-}
-
 /**
  * Queue an operation. Explicit message ids must all be in the Trash (or already
  * gone: a retry of a finished delete is not an error). Conversations take only
@@ -253,7 +248,7 @@ export function startPurge(
 	} else {
 		scope = "empty_trash";
 		enqueue(
-			`SELECT id, ?, ? FROM messages WHERE state = 'trash'${reportsClause(target.emptyTrash.reports)}`,
+			`SELECT id, ?, ? FROM messages WHERE state = 'trash'${reportsClause("messages", target.emptyTrash.reports)}`,
 			operationId,
 			now,
 		);

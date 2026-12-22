@@ -38,6 +38,7 @@ const keyOf = (ref: ThreadRef) => `${ref.mailboxId}:${ref.threadId}`;
 /** Does `action` take a conversation out of the folder being listed? */
 export function leavesFolder(folder: InboxFolder, action: MessageAction): boolean {
 	if (action === "mark_read" || action === "mark_unread") return false;
+	if (folder.key === "spam") return action === "trash";
 	if (folder.kind !== "threads" || folder.state === null) return false; // All mail, reports
 	if (folder.state === "sent") return action === "trash";
 	if (action === "restore_inbox") return folder.state !== "inbox";

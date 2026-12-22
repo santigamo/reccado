@@ -11,6 +11,13 @@ package.
 
 ### Added
 
+- **Mark as spam.** "Mark as spam" (`!`) in an open conversation blocks the sender's address, or
+  their whole domain unless it is a shared mail provider, in every mailbox. Their mail, already
+  received and future, lands in a new **Spam** folder: no Telegram notice, no unread count, no
+  `mail.received` event, and hidden from MCP listing and search. Nothing is rejected or deleted;
+  "Not spam" lifts the block and brings the mail back. Own domains cannot be blocked. Needs
+  `migrations/d1/0034_blocked_senders.sql` applied before deploying.
+
 - **MCP Events, durable approval tasks, message resources and progress (2026-12-18).**
   `@modelcontextprotocol/server` extensions now ship on modern `/mcp` connections:
   - **Events (`io.modelcontextprotocol/events`)**: check-based `mail.received` (metadata-only new

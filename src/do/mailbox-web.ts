@@ -10,6 +10,7 @@
  */
 import { sanitizeDisplayName } from "../lib/display-name";
 import { headerBlock, parseHeaderFields } from "../lib/mime";
+import { type ReportsFilter, reportsClause } from "./mailbox-filters";
 
 export const BULK_ACTIONS = [
 	"mark_read",
@@ -46,7 +47,7 @@ export type BulkTarget =
 	| {
 			folder: {
 				state: "inbox" | "archive" | "trash" | "sent" | null;
-				reports?: "only" | "exclude";
+				reports?: ReportsFilter;
 			};
 	  };
 
@@ -62,12 +63,6 @@ type Row = BulkChange & { direction: string };
 
 function placeholders(n: number): string {
 	return Array.from({ length: n }, () => "?").join(",");
-}
-
-function reportsClause(alias: string, reports: "only" | "exclude" | undefined): string {
-	if (reports === "exclude") return ` AND ${alias}.automated_kind IS NULL`;
-	if (reports === "only") return ` AND ${alias}.automated_kind IS NOT NULL`;
-	return "";
 }
 
 /** The state a move leaves a message in (your own replies stay in Sent). */

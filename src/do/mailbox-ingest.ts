@@ -13,6 +13,8 @@ import { normalizeMessageId } from "../lib/email-metadata";
 import { normalizeSubject, parseMimeBytes, snippetFromText } from "../lib/mime";
 import { attachmentR2Key, bodyHtmlR2Key, sanitizeFilename } from "../lib/r2-keys";
 import { classifySensitive, type StoredSensitiveKind } from "../lib/sensitive-mail";
+import { SPAM_KIND } from "../lib/spam";
+import { type ReportsFilter, searchClause } from "./mailbox-filters";
 import { isR2KeyReferenced } from "./mailbox-purge";
 
 type SqlStorage = DurableObjectState["storage"]["sql"];
@@ -24,6 +26,8 @@ export type IngestContext = {
 	transactionSync: (fn: () => void) => void;
 	/** Secret + sender used to recognise this instance's own authentication mail. */
 	authMail?: AuthMailSecretEnv;
+	/** Did the owner mark this From address as spam? */
+	isBlockedSender?: (address: string) => Promise<boolean>;
 };
 
 function nowIso(): string {
@@ -226,6 +230,18 @@ function bumpContact(sql: SqlStorage, email: string, name: string | null, now: s
 		now,
 		now,
 	);
+}
+
+/** A failed lookup leaves the mail ordinary: shown, never lost. */
+async function isSpam(ctx: IngestContext, fromAddr: string): Promise<boolean> {
+	try {
+		return (await ctx.isBlockedSender?.(fromAddr)) ?? false;
+	} catch (error) {
+		console.error("mailbox.blocked_sender_lookup_failed", {
+			error: error instanceof Error ? error.message : String(error),
+		});
+		return false;
+	}
 }
 
 function nextRealtimeSeq(sql: SqlStorage): number {
@@ -503,7 +519,7 @@ export async function ingestInboundEmail(
 		// Stored exactly like any other message; it only arrives already read, so it
 		// never inflates an unread figure anywhere. A classifier error leaves it
 		// ordinary mail: shown, never lost.
-		let automatedKind: AutomatedKind | null = null;
+		let automatedKind: AutomatedKind | typeof SPAM_KIND | null = null;
 		try {
 			automatedKind = classifyAutomatedMail({
 				from: fromAddr,
@@ -516,6 +532,10 @@ export async function ingestInboundEmail(
 			console.error("mailbox.automated_classification_failed", {
 				error: error instanceof Error ? error.message : String(error),
 			});
+		}
+		// Sign-in mail of this instance is never spam: that would lock the owner out.
+		if (sensitiveKind !== INSTANCE_AUTH_KIND && (await isSpam(ctx, fromAddr))) {
+			automatedKind = SPAM_KIND;
 		}
 		const isRead = automatedKind ? 1 : 0;
 
@@ -627,7 +647,8 @@ export async function ingestInboundEmail(
 				now,
 			);
 
-			bumpContact(ctx.sql, fromAddr, fromName, now);
+			// A spammer is not somebody to suggest when writing.
+			if (automatedKind !== SPAM_KIND) bumpContact(ctx.sql, fromAddr, fromName, now);
 		});
 
 		const seq = recordRealtimeEvent(ctx.sql, "message.created", {
@@ -682,14 +703,16 @@ export async function ingestInboundEmail(
 					receivedAt: message.receivedAt,
 				})),
 		);
+		const failedSpam = !failedAuthMail && (await isSpam(ctx, fromAddr));
 
 		try {
 			ctx.transactionSync(() => {
 				ctx.sql.exec(
 					`INSERT INTO threads (id, subject_norm, last_message_at, message_count, unread_count, created_at, updated_at)
-         VALUES (?, NULL, ?, 1, 1, ?, ?)`,
+         VALUES (?, NULL, ?, 1, ?, ?, ?)`,
 					threadId,
 					message.receivedAt,
+					failedSpam ? 0 : 1,
 					now,
 					now,
 				);
@@ -697,8 +720,8 @@ export async function ingestInboundEmail(
 					`INSERT INTO messages
          (id, idempotency_key, thread_id, rfc_message_id, in_reply_to, references_json, direction, state,
           from_addr, to_json, cc_json, bcc_json, subject, snippet, date_header, received_at, raw_r2_key,
-          raw_sha256, raw_size, body_text, body_html_r2_key, sensitive_kind, sensitive_classified, parse_status, has_attachments, is_read, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'inbound', 'inbox', ?, ?, '[]', '[]', ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, 'failed', 0, 0, ?, ?)`,
+          raw_sha256, raw_size, body_text, body_html_r2_key, sensitive_kind, sensitive_classified, automated_kind, parse_status, has_attachments, is_read, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'inbound', 'inbox', ?, ?, '[]', '[]', ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 'failed', 0, ?, ?, ?)`,
 					messageLocalId,
 					message.idempotencyKey,
 					threadId,
@@ -716,6 +739,8 @@ export async function ingestInboundEmail(
 					message.rawSize,
 					failedAuthMail ? INSTANCE_AUTH_KIND : null,
 					failedAuthMail ? 1 : 0,
+					failedSpam ? SPAM_KIND : null,
+					failedSpam ? 1 : 0,
 					now,
 					now,
 				);
@@ -757,6 +782,7 @@ export async function ingestInboundEmail(
 			hasAttachments: false,
 			rfcMessageId: message.messageId,
 			parseStatus,
+			automatedKind: failedSpam ? SPAM_KIND : null,
 		};
 	}
 }
@@ -771,18 +797,13 @@ export function searchMessages(
 	sql: SqlStorage,
 	query: string,
 	limit: number,
-	opts: { includeSensitive?: boolean; reports?: "exclude" | "only" } = {},
+	opts: { includeSensitive?: boolean; reports?: ReportsFilter } = {},
 ): Array<{ message_id: string }> {
 	const phrase = `"${query.replace(/"/g, '""')}"`;
 	// Automated reports (see ReportsFilter in mailbox-do.ts): absent = everything,
 	// as MCP has always searched; the web asks for `exclude`, or `only` in its
 	// reports view. Answered from idx_messages_reports, which holds only reports.
-	const reports =
-		opts.reports === "exclude"
-			? " AND message_id NOT IN (SELECT id FROM messages WHERE automated_kind IS NOT NULL)"
-			: opts.reports === "only"
-				? " AND message_id IN (SELECT id FROM messages WHERE automated_kind IS NOT NULL)"
-				: "";
+	const reports = searchClause(opts.reports);
 	if (opts.includeSensitive) {
 		return sql
 			.exec<{ message_id: string }>(

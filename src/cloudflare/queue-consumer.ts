@@ -1,5 +1,6 @@
 import { insertOpsEvent, upsertIngestEvent, upsertMessageIndex } from "../db/d1";
 import { mailboxStub } from "../lib/mailbox-stub";
+import { SPAM_KIND } from "../lib/spam";
 import type {
 	InboundEmailQueueMessage,
 	InboundNotificationQueueMessage,
@@ -84,7 +85,8 @@ export async function handleInboundQueue(
 					snippet: result.snippet ?? null,
 					received_at: result.receivedAt ?? body.receivedAt,
 					has_attachments: result.hasAttachments ? 1 : 0,
-					labels_json: "[]",
+					// Read by the mail.received feed, which never announces spam.
+					labels_json: result.automatedKind === SPAM_KIND ? '["spam"]' : "[]",
 					state: "inbox",
 					raw_r2_key: body.rawR2Key,
 					raw_sha256: body.rawSha256,
@@ -105,8 +107,8 @@ export async function handleInboundQueue(
 				// ingest: the mail is already stored, and re-delivering it to reindex
 				// would be the more expensive mistake.
 				//
-				// Mail the DO classified as automated (a DMARC aggregate report) gets no
-				// notice at all: the inbox hides it and it arrives already read, so a card
+				// Mail the DO classified as automated (a DMARC aggregate report) or spam
+				// gets no notice at all: the inbox hides it and it arrives already read, so a card
 				// would announce mail the operator cannot see. Never enqueued means never
 				// retained either, so the quiet-hours digest cannot bring it back.
 				if (result.automatedKind) {

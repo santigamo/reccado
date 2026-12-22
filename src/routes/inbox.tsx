@@ -202,7 +202,9 @@ function InboxScreen({
 		refresh,
 		countsInbox: useCallback(
 			(row: UnifiedThreadRow) =>
-				folder.key !== "reports" && (folder.key === "inbox" || row.latest_state === "inbox"),
+				folder.key !== "reports" &&
+				folder.key !== "spam" &&
+				(folder.key === "inbox" || row.latest_state === "inbox"),
 			[folder.key],
 		),
 		scope: folderScope(folder),
@@ -320,8 +322,8 @@ function InboxScreen({
 	// The folder being listed, as counted by the server (threads folders only).
 	const folderCounts =
 		scopeCounts && folder.kind === "threads"
-			? folder.key === "reports"
-				? scopeCounts.reports
+			? folder.key === "reports" || folder.key === "spam"
+				? scopeCounts[folder.key]
 				: scopeCounts[folder.state ?? "all"]
 			: undefined;
 
