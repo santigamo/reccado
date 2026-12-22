@@ -11,6 +11,7 @@ import { registerApprovalRoutes } from "./approval-routes";
 import { type getAuthContext, requireAuth } from "./auth";
 import { handleAuthRequest, handleSetPasswordRequest } from "./better-auth";
 import { registerCloudflareReadRoutes } from "./cloudflare-routes";
+import { registerImageSenderRoutes } from "./image-sender-routes";
 import {
 	registerAdminRoutes,
 	registerMailboxRoutes,
@@ -475,6 +476,7 @@ export function createApiApp(): Hono<ApiBindings> {
 	);
 	registerMailboxRoutes(api);
 	registerSpamRoutes(api);
+	registerImageSenderRoutes(api);
 	registerMailboxSuppressionRoutes(api);
 	registerAdminRoutes(api);
 	registerOAuthClientRoutes(api);
