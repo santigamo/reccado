@@ -20,6 +20,7 @@ import {
 import { registerOAuthClientRoutes } from "./oauth-client-routes";
 import { registerSpamRoutes } from "./spam-routes";
 import { registerTelegramRoutes } from "./telegram-routes";
+import { registerUserRoutes } from "./user-routes";
 
 export type ApiBindings = {
 	Bindings: Env;
@@ -483,6 +484,7 @@ export function createApiApp(): Hono<ApiBindings> {
 	registerTelegramRoutes(api);
 	registerApprovalRoutes(api);
 	registerCloudflareReadRoutes(api);
+	registerUserRoutes(api);
 
 	// MCP endpoint: forward all methods (GET/POST/OPTIONS) to the MCP handler.
 	api.all("/mcp", async (c) => {
