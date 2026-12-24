@@ -1,15 +1,19 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AppShell, ToolbarDivider } from "#/components/shell/AppShell";
+import { EmptyState } from "#/components/ui/Feedback";
 import { NavTabContent, navTabClassName } from "#/components/ui/NavTab";
+import { useIsMember } from "#/lib/use-me";
 
-export type SettingsTab = "domains" | "keys" | "agent-access" | "suppressions" | "account";
+export type SettingsTab =
+	"domains" | "keys" | "agent-access" | "suppressions" | "users" | "account";
 
 export const SETTINGS_TABS = [
 	{ key: "domains", label: "Domains & mailboxes", to: "/settings/domains" },
 	{ key: "keys", label: "API keys", to: "/settings/keys" },
 	{ key: "agent-access", label: "Agent access", to: "/settings/agent-access" },
 	{ key: "suppressions", label: "Suppressions", to: "/settings/suppressions" },
+	{ key: "users", label: "Users", to: "/settings/users" },
 	{ key: "account", label: "Account", to: "/settings/account" },
 ] as const satisfies ReadonlyArray<{ key: SettingsTab; label: string; to: string }>;
 
@@ -48,6 +52,9 @@ export function SettingsShell({
 	contentClassName?: string;
 }) {
 	const current = SETTINGS_TABS.find((t) => t.key === active) ?? SETTINGS_TABS[0]!;
+	const member = useIsMember();
+	const tabs = member ? SETTINGS_TABS.filter((t) => t.key === "account") : SETTINGS_TABS;
+	const closed = member && active !== "account";
 	return (
 		<AppShell
 			title="Settings"
@@ -65,7 +72,7 @@ export function SettingsShell({
 							<span>Inbox</span>
 						</Link>
 						<ToolbarDivider />
-						{SETTINGS_TABS.map((tab) => (
+						{tabs.map((tab) => (
 							<Link
 								key={tab.key}
 								to={tab.to}
@@ -76,11 +83,20 @@ export function SettingsShell({
 							</Link>
 						))}
 					</div>
-					{action ? <div className="flex shrink-0 items-center">{action}</div> : null}
+					{action && !closed ? <div className="flex shrink-0 items-center">{action}</div> : null}
 				</>
 			}
 		>
-			{children}
+			{closed ? (
+				<div className="flex min-w-0 flex-1 flex-col">
+					<EmptyState
+						title="Only admins can open this"
+						hint="Ask an admin if you need something changed here."
+					/>
+				</div>
+			) : (
+				children
+			)}
 		</AppShell>
 	);
 }

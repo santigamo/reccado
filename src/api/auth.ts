@@ -1,3 +1,4 @@
+import { resolveMemberAccess } from "../db/members";
 import { readOwnerRegistry } from "../db/owners";
 import { getAuthConfigStatus, isLocalRequest } from "../lib/runtime-config";
 
@@ -26,6 +27,11 @@ export type AuthContext = {
 	 * mint it for a non-local request, so it is not a claim a caller can make.
 	 */
 	local?: boolean;
+	/**
+	 * Set only for a member (db/members.ts): the mailboxes they may open, resolved
+	 * for this request. An owner never has it.
+	 */
+	mailboxIds?: string[];
 };
 
 export type AuthVerificationOptions = {
@@ -39,6 +45,12 @@ export type AuthVerificationOptions = {
 	 * the database instead. Used only there; the cache is safe everywhere else.
 	 */
 	disableCookieCache?: boolean;
+	/**
+	 * Let a member through, with `mailboxIds` set. Off by default: a caller that
+	 * does not say it handles members gets owners only. The /api/* middleware is
+	 * the one that does, behind the allowlist in api/member-access.ts.
+	 */
+	allowMembers?: boolean;
 };
 
 export async function getAuthContext(
@@ -187,6 +199,10 @@ export async function requireAuth(
 				{ status: 503, headers: { "content-type": "application/json" } },
 			);
 		}
+		if (opts.allowMembers) {
+			const access = await resolveMemberAccess(env.INDEX_DB, auth.email, ownersFor(auth, env));
+			if (access) return { ...auth, mailboxIds: access.mailboxes };
+		}
 		throw new Response(JSON.stringify({ error: "forbidden" }), {
 			status: 403,
 			headers: { "content-type": "application/json" },
@@ -195,10 +211,19 @@ export async function requireAuth(
 	return auth;
 }
 
-// TODO: per-mailbox ACL — today every owner can access every mailbox; there is no
-// per-mailbox ownership table yet, so this only enforces the global owner registry.
-export function assertMailboxAccess(auth: AuthContext, _mailboxId: string, env: Env): void {
+/** Everything that is not one mailbox's mail: owners only, never a member. */
+export function assertOwner(auth: AuthContext, env: Env): void {
 	if (!isOwner(auth, env)) {
+		throw new Response(JSON.stringify({ error: "forbidden" }), {
+			status: 403,
+			headers: { "content-type": "application/json" },
+		});
+	}
+}
+
+/** One mailbox's mail: an owner, or a member who was given that mailbox. */
+export function assertMailboxAccess(auth: AuthContext, mailboxId: string, env: Env): void {
+	if (!isOwner(auth, env) && !auth.mailboxIds?.includes(mailboxId)) {
 		throw new Response(JSON.stringify({ error: "forbidden" }), {
 			status: 403,
 			headers: { "content-type": "application/json" },

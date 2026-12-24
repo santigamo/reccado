@@ -12,6 +12,7 @@ import { type getAuthContext, requireAuth } from "./auth";
 import { handleAuthRequest, handleSetPasswordRequest } from "./better-auth";
 import { registerCloudflareReadRoutes } from "./cloudflare-routes";
 import { registerImageSenderRoutes } from "./image-sender-routes";
+import { memberMayCall, touchesAgentDraft } from "./member-access";
 import {
 	registerAdminRoutes,
 	registerMailboxRoutes,
@@ -20,6 +21,7 @@ import {
 import { registerOAuthClientRoutes } from "./oauth-client-routes";
 import { registerSpamRoutes } from "./spam-routes";
 import { registerTelegramRoutes } from "./telegram-routes";
+import { registerUserRoutes } from "./user-routes";
 
 export type ApiBindings = {
 	Bindings: Env;
@@ -182,12 +184,21 @@ export function createApiApp(): Hono<ApiBindings> {
 			const bypassCookieCache = /^\/api\/mailboxes\/[^/]+\/drafts\/[^/]+\/confirm-send$/.test(
 				c.req.path,
 			);
-			const auth = await requireAuth(
-				c.req.raw,
-				c.env,
-				bypassCookieCache ? { disableCookieCache: true } : undefined,
-			);
+			const auth = await requireAuth(c.req.raw, c.env, {
+				disableCookieCache: bypassCookieCache,
+				allowMembers: true,
+			});
 			c.set("auth", auth);
+			if (auth.mailboxIds) {
+				if (!memberMayCall(c.req.method, c.req.path, auth.mailboxIds)) {
+					return c.json({ error: "forbidden" }, 403);
+				}
+				if (await touchesAgentDraft(c.env, c.req.method, c.req.path)) {
+					return c.json({ error: "agent_draft_owner_only" }, 403);
+				}
+				// Not a word to say about the deployment's origin (below).
+				return next();
+			}
 			// Learn the hostname we are served on from a request that already cleared
 			// the auth perimeter. It is the one input the cron needs to keep the Telegram webhook
 			// registered, and gating it on authentication is what stops a forged Host
@@ -334,7 +345,11 @@ export function createApiApp(): Hono<ApiBindings> {
 
 	api.get("/api/me", (c) => {
 		const auth = c.get("auth");
-		return c.json({ userId: auth?.userId, email: auth?.email });
+		return c.json({
+			userId: auth?.userId,
+			email: auth?.email,
+			role: auth?.mailboxIds ? "member" : "admin",
+		});
 	});
 
 	// Set the first factor for an owner who signed in by OTP or pairing code and
@@ -483,6 +498,7 @@ export function createApiApp(): Hono<ApiBindings> {
 	registerTelegramRoutes(api);
 	registerApprovalRoutes(api);
 	registerCloudflareReadRoutes(api);
+	registerUserRoutes(api);
 
 	// MCP endpoint: forward all methods (GET/POST/OPTIONS) to the MCP handler.
 	api.all("/mcp", async (c) => {

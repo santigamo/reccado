@@ -19,6 +19,8 @@ export type ComposePrefill = {
 
 /** What the inbox layout shares with the list and the reading pane. */
 export type InboxContextValue = {
+	/** The signed-in user opens only some mailboxes, and has no settings or approvals. */
+	member: boolean;
 	mailboxes: Mailbox[];
 	mailboxById: (id: string) => Mailbox | undefined;
 	colorOf: (mailboxId: string) => MailboxColor;

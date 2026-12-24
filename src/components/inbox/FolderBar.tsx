@@ -50,6 +50,7 @@ export function FolderBar({
 	active,
 	counts,
 	agent,
+	member,
 	onCompose,
 	onSelectFolder,
 	onOpenDrawer,
@@ -58,10 +59,13 @@ export function FolderBar({
 	active: InboxFolderKey;
 	counts: { inbox?: string; approvals?: number; drafts?: string };
 	agent: AgentStatus;
+	/** Approvals are asked of admins only. */
+	member: boolean;
 	onCompose: () => void;
 	onSelectFolder: (key: InboxFolderKey) => void;
 	onOpenDrawer: () => void;
 }) {
+	const primary = member ? PRIMARY.filter((f) => f.key !== "approvals") : PRIMARY;
 	const overflowActive = OVERFLOW.find((f) => f.key === active);
 	const linkSearch = (key: InboxFolderKey): InboxSearch => ({
 		mailbox: search.mailbox,
@@ -88,7 +92,7 @@ export function FolderBar({
 			</Button>
 			<ToolbarDivider />
 			<div className="flex items-center gap-1">
-				{PRIMARY.map((f) => (
+				{primary.map((f) => (
 					<Link
 						key={f.key}
 						to="/inbox"

@@ -20,6 +20,7 @@ import { mcp } from "@better-auth/mcp";
 import { cimd } from "@better-auth/cimd";
 import { emailOTP, jwt, twoFactor } from "better-auth/plugins";
 import { insertOpsEvent } from "../db/d1";
+import { isMember } from "../db/members";
 import { consumePairingCode, type PairingClaim } from "../db/owners";
 import { RUNTIME_CONFIG_KEYS, getRuntimeConfig } from "../db/runtime-config";
 import {
@@ -442,8 +443,8 @@ export async function createAuth(
  * `sendVerificationOTP` is the only path that mints a sign-in code, and it is
  * the whole of registration: no code means no sign-in means no user row ever
  * exists for a stranger. The gate resolves owners exactly as every other
- * perimeter does (D1 registry ∪ OWNER_BOOTSTRAP_EMAILS bootstrap) and, for a
- * non-owner, returns the same `{ success: true }` a legitimate request would
+ * perimeter does (D1 registry ∪ OWNER_BOOTSTRAP_EMAILS bootstrap), lets members
+ * (db/members.ts) through as well, and, for anybody else, returns the same `{ success: true }` a legitimate request would
  * get — no mail, no verification row (better-auth stores the OTP only after
  * this gate, so intercepting the request here is what makes the absence real),
  * and no way to tell which emails the deployment considers owners.
@@ -461,7 +462,7 @@ async function gateSendOtp(request: Request, env: AuthEnv): Promise<Response | n
 		return null;
 	}
 	const owners = await resolveOwnerEmails(env as Env);
-	if (email && owners.includes(email)) {
+	if (email && (owners.includes(email) || (await isMember(env.INDEX_DB, email)))) {
 		return null;
 	}
 	return Response.json({ success: true });

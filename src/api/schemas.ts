@@ -395,3 +395,20 @@ export const telegramRebindSchema = z
 		dryRun: z.boolean().optional(),
 	})
 	.strict();
+
+const userAccessSchema = z.object({
+	/** "admin": every mailbox and every setting. "member": the mail of what is listed, nothing else. */
+	role: z.enum(["admin", "member"]),
+	mailboxes: z.array(z.string().min(1).max(200)).max(1000).default([]),
+	/** Every mailbox on the domain, including ones created later. */
+	domains: z.array(z.string().trim().toLowerCase().min(1).max(253)).max(1000).default([]),
+});
+
+/** POST /api/users. The address is stored lowercased, which is how the registry is compared. */
+export const addUserSchema = userAccessSchema.extend({
+	email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+	name: z.string().trim().max(80).optional(),
+});
+
+/** PUT /api/users/:email: replaces the role and the whole access list. */
+export const updateUserSchema = userAccessSchema;

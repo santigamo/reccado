@@ -6,7 +6,7 @@ import { Avatar } from "#/components/ui/Avatar";
 import { IconButton, iconButtonClassName } from "#/components/ui/IconButton";
 import { Menu } from "#/components/ui/Menu";
 import { cn } from "#/lib/cn";
-import { ownerInitials, useMe } from "#/lib/use-me";
+import { ownerInitials, useIsMember, useMe } from "#/lib/use-me";
 
 /**
  * Ends the session and returns to the door. A full navigation rather than a
@@ -86,7 +86,16 @@ function OwnerMenu() {
 			}
 			items={[
 				...(email ? [{ key: "who", heading: email }] : []),
-				{ key: "settings", label: "Settings", icon: <Settings2 />, to: "/settings" },
+				...(me?.role === "member"
+					? []
+					: [
+							{
+								key: "settings",
+								label: "Settings",
+								icon: <Settings2 />,
+								to: "/settings" as const,
+							},
+						]),
 				{
 					key: "security",
 					label: "Sign-in security",
@@ -145,6 +154,7 @@ export function AppShell({
 	/** Rendered before the logo (e.g. a drawer toggle on narrow screens). */
 	headerLeading?: ReactNode;
 }) {
+	const member = useIsMember();
 	const [searchOpen, setSearchOpen] = useState(searchActive);
 	const overlayRef = useRef<HTMLDivElement>(null);
 	const toolbarRef = useRef<HTMLElement>(null);
@@ -225,7 +235,7 @@ export function AppShell({
 							</>
 						) : null}
 						<Link
-							to="/settings"
+							to={member ? "/settings/account" : "/settings"}
 							title="Settings"
 							aria-label="Settings"
 							className={iconButtonClassName("lg")}

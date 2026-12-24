@@ -92,7 +92,8 @@ function json(body: unknown, status: number): Response {
 	return Response.json(body, { status, headers: { "cache-control": "no-store" } });
 }
 
-async function owner(
+/** The caller, with the session re-read from D1 (cookie cache off), or the denial to return. */
+export async function owner(
 	request: Request,
 	env: Env,
 ): Promise<Awaited<ReturnType<typeof requireAuth>> | Response> {
@@ -105,7 +106,7 @@ async function owner(
 }
 
 /** Present and equal to this request's origin. Missing is a refusal, not a pass. */
-function sameOrigin(request: Request): string | Response {
+export function sameOrigin(request: Request): string | Response {
 	const origin = request.headers.get("Origin");
 	const expected = new URL(request.url).origin;
 	if (!origin || origin !== expected) {

@@ -74,6 +74,10 @@ informed decision from the user/supervisor.
   must send at most once, and a draft is sent at most once whichever path reaches it first. This is a security boundary, not a UX preference — see `docs/ARCHITECTURE.md`
   ("Authentication and Security Model"), `SECURITY.md` ("MCP") and `SKILL.md` ("Hard invariant").
   The owner registry is never reachable over MCP.
+- **"Owner" above means an admin (`owner_identities`), never a member (`members`, `0036`).** A member's
+  web session reads and answers the mail of the mailboxes they were given; it cannot approve, send,
+  edit or discard an agent's draft. A new `/api/*` route is closed to members until it is added to
+  `src/api/member-access.ts` on purpose, and `tests/integration/users.test.ts` walks every route.
 
 ### Legal / provenance
 
@@ -203,11 +207,11 @@ actual repo state, fix this section rather than trusting it blindly.
   kinds stay web-only), a redacted message resource at
   `reccado://mailboxes/{mailboxId}/messages/{messageId}` with private cache hints, progress
   notifications on template sync/thread reads, and server instructions. Migrations run through
-  `0033` (`0021` Better Auth 1.7.20,
+  `0036` (`0021` Better Auth 1.7.20,
   `0022` approvals, `0024` passkey (unused), `0025`–`0028` audit/approval metadata, intent payload,
   pending uniqueness, `0029` `mcp_client_policies` + `approvals.approved_via`/`auto_refused`,
   `0030` drops `mcp_client_policies`, `0031` adds `offline_access` to stored OAuth client scopes,
-  `0032` `mcp_tasks`, `0033` `delivery_events`, `0034` `blocked_senders`, `0035` `trusted_image_senders`; `0023` does not exist). Tier B proper
+  `0032` `mcp_tasks`, `0033` `delivery_events`, `0034` `blocked_senders`, `0035` `trusted_image_senders`, `0036` `members` + `member_access`; `0023` does not exist). Tier B proper
   (Workflows, EmailAgent drafting, RAG/Vectorize, AI Gateway) has not started — do not claim it. Cloudflare Email Sending lifecycle events are
   consumed by the `inbox-mcp-email-events` Queue and hard-bounce/complaint suppressions are
   enforced in the mailbox DO. The per-domain Email Sending event subscription is now created and

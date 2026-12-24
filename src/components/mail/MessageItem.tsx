@@ -37,6 +37,7 @@ import {
 } from "#/lib/mail";
 import { splitQuotedText } from "#/lib/quoted-text";
 import { linkifySegments } from "#/lib/rich-text";
+import { useIsMember } from "#/lib/use-me";
 import { imageTrustPattern, trustImages, useTrustsImages } from "#/lib/use-image-senders";
 
 /**
@@ -365,6 +366,8 @@ export function MessageItem({
 		: displayName(message.from_addr, message.from_name);
 	const [shownOnce, setShownOnce] = useState(false);
 	const trusted = useTrustsImages(senderAddress);
+	// "Always from" is remembered for everybody, so it is an admin's to set.
+	const member = useIsMember();
 	// A spoofed sender in Spam gets no benefit from a trusted domain.
 	const showImages = isOutbound || shownOnce || (trusted && message.automated_kind !== "spam");
 	const trustPattern = imageTrustPattern(senderAddress);
@@ -561,21 +564,23 @@ export function MessageItem({
 							>
 								Show images
 							</button>
-							<button
-								type="button"
-								className="font-medium text-text underline decoration-1 hover:text-ink"
-								onClick={() => {
-									setShownOnce(true);
-									trustImages(trustPattern).catch(() =>
-										toast.show({
-											tone: "danger",
-											message: `Could not save that for ${trustPattern}. Try again.`,
-										}),
-									);
-								}}
-							>
-								Always from {trustPattern}
-							</button>
+							{member ? null : (
+								<button
+									type="button"
+									className="font-medium text-text underline decoration-1 hover:text-ink"
+									onClick={() => {
+										setShownOnce(true);
+										trustImages(trustPattern).catch(() =>
+											toast.show({
+												tone: "danger",
+												message: `Could not save that for ${trustPattern}. Try again.`,
+											}),
+										);
+									}}
+								>
+									Always from {trustPattern}
+								</button>
+							)}
 						</span>
 					</div>
 				) : null}

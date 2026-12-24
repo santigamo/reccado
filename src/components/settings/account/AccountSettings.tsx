@@ -306,7 +306,7 @@ export function AccountSettings(): ReactElement {
 				<div className="flex flex-col gap-4 pb-4 lg:flex-row lg:items-start">
 					<div className="flex shrink-0 flex-col gap-3.5 lg:w-130">
 						{/* Who */}
-						<SettingsCard aria-label="Owner">
+						<SettingsCard aria-label="Your account">
 							<div className="flex items-start gap-3.5 px-5 pt-4.5 pb-4">
 								<Avatar from={email} label={ownerInitials(email) || " "} tone="neutral" size="lg" />
 								<div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -314,7 +314,9 @@ export function AccountSettings(): ReactElement {
 										{email ?? "…"}
 									</h1>
 									<p className="m-0 text-label text-text-muted">
-										Owner. The only person who can send, approve and change settings.
+										{me?.role === "member"
+											? "Member. Reads and sends from the mailboxes an admin gave you."
+											: "Admin. Opens every mailbox and changes settings. Others are under Users."}
 									</p>
 								</div>
 								<Button

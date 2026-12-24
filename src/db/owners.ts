@@ -89,6 +89,29 @@ export async function linkOwnerIdentity(
 	return (result.meta?.changes ?? 0) > 0;
 }
 
+export type OwnerEmail = {
+	email: string;
+	label: string | null;
+	linkedAt: string;
+	linkedVia: string;
+};
+
+/** The registered owner emails with their provenance, oldest first. Throws when D1 does. */
+export async function listOwnerEmails(db: D1Database): Promise<OwnerEmail[]> {
+	const result = await db
+		.prepare(
+			`SELECT identity, label, linked_at, linked_via FROM owner_identities
+       WHERE kind = 'email' ORDER BY linked_at, identity`,
+		)
+		.all<{ identity: string; label: string | null; linked_at: string; linked_via: string }>();
+	return result.results.map((row) => ({
+		email: canonicalOwnerIdentity("email", row.identity),
+		label: row.label,
+		linkedAt: row.linked_at,
+		linkedVia: row.linked_via,
+	}));
+}
+
 export type PairingCode = { code: string; expiresAt: string };
 
 /**

@@ -55,6 +55,7 @@ import {
 	type UnifiedThreadRow,
 } from "#/lib/use-unified-mail";
 import { rowKey, useInbox } from "./inbox-context";
+import { AGENT_DRAFT_LOCKED } from "./ThreadDraftRow";
 
 type ResourceState<T> = { data: T; loading: boolean; error: string | null; refetch: () => void };
 
@@ -666,7 +667,7 @@ export function DraftsList({
 	query?: string;
 	onDiscard: (draft: UnifiedDraft) => void;
 }) {
-	const { colorOf, mailboxById, search } = useInbox();
+	const { colorOf, mailboxById, search, member } = useInbox();
 	const { data, loading, error, refetch } = resource;
 	const needle = query?.toLowerCase();
 	const drafts = data.items.filter((d) => {
@@ -699,6 +700,7 @@ export function DraftsList({
 					const preview = stripQuotedText(d.body_text ?? "")
 						.replace(/\s+/g, " ")
 						.trim();
+					const locked = member && d.origin === "mcp";
 					return (
 						<li
 							key={`${d.mailbox_id}:${d.id}`}
@@ -706,6 +708,8 @@ export function DraftsList({
 							style={{ boxShadow: `inset 3px 0 0 ${color.css}` }}
 						>
 							<Link
+								disabled={locked}
+								title={locked ? AGENT_DRAFT_LOCKED : undefined}
 								to="/inbox"
 								search={{
 									...search,
@@ -747,11 +751,13 @@ export function DraftsList({
 									</div>
 								</div>
 							</Link>
-							<div className="pointer-events-none absolute top-3 right-3 rounded-control bg-panel opacity-0 shadow-card transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
-								<IconButton title="Discard draft" size="sm" onClick={() => onDiscard(d)}>
-									<Trash2 />
-								</IconButton>
-							</div>
+							{locked ? null : (
+								<div className="pointer-events-none absolute top-3 right-3 rounded-control bg-panel opacity-0 shadow-card transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
+									<IconButton title="Discard draft" size="sm" onClick={() => onDiscard(d)}>
+										<Trash2 />
+									</IconButton>
+								</div>
+							)}
 						</li>
 					);
 				})}

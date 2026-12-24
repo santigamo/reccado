@@ -9,6 +9,7 @@ import {
 	useState,
 } from "react";
 import { fetchMailboxes, fetchThread, type Mailbox, type ThreadDetail } from "./mail";
+import { ACCESS_CHANGED_CLOSE_CODE } from "./realtime-codes";
 
 type Resource<T> = {
 	data: T;
@@ -132,6 +133,10 @@ export function useMailboxSocket(
 	const handlerRef = useRef(onEvent);
 	handlerRef.current = onEvent;
 
+	// Bumped when the server asks for a new connection (see onclose).
+	const [attempt, setAttempt] = useState(0);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is a deliberate re-run trigger.
 	useEffect(() => {
 		if (typeof window === "undefined") return;
 		const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -165,6 +170,15 @@ export function useMailboxSocket(
 				// ignore malformed frames
 			}
 		};
-		return () => ws.close();
-	}, [mailboxId]);
+		// Access to some mailbox changed and every connection was dropped: ask again.
+		// If this one is no longer ours the handshake is refused, which closes with
+		// another code and ends it.
+		ws.onclose = (event) => {
+			if (event.code === ACCESS_CHANGED_CLOSE_CODE) setAttempt((n) => n + 1);
+		};
+		return () => {
+			ws.onclose = null;
+			ws.close();
+		};
+	}, [mailboxId, attempt]);
 }

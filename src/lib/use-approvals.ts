@@ -86,6 +86,8 @@ const EMPTY: ApprovalListResponse = { pending: [], decided: [], now: "" };
 async function fetchApprovals(): Promise<ApprovalListResponse & { skew: number }> {
 	const res = await fetch("/api/approvals", { headers: { accept: "application/json" } });
 	if (!res.ok) {
+		// A member is never asked to approve anything.
+		if (res.status === 403) return { ...EMPTY, skew: 0 };
 		if (res.status === 401 && typeof window !== "undefined") window.location.assign("/login");
 		throw new Error(`HTTP ${res.status}`);
 	}
