@@ -112,33 +112,6 @@ export async function listOwnerEmails(db: D1Database): Promise<OwnerEmail[]> {
 	}));
 }
 
-/**
- * Takes an owner email out of the registry and ends what it had open: web
- * sessions, and the refresh tokens and consents of the agents it connected.
- *
- * The registry row alone already denies (requireAuth and requireMcpOwner read it
- * on every request); the rest goes so that adding the same address again later
- * starts from a fresh sign-in instead of reviving an old browser or agent. The
- * user row, with its password and second factor, stays.
- *
- * One batch, children before parents (access tokens reference refresh tokens,
- * migrations/d1/0018). Returns false when the address was not registered.
- */
-export async function unlinkOwnerEmail(db: D1Database, email: string): Promise<boolean> {
-	const identity = canonicalOwnerIdentity("email", email);
-	const ofUser = `"userId" IN (SELECT "id" FROM "user" WHERE lower("email") = ?)`;
-	const results = await db.batch([
-		db
-			.prepare(`DELETE FROM owner_identities WHERE kind = 'email' AND lower(trim(identity)) = ?`)
-			.bind(identity),
-		db.prepare(`DELETE FROM "oauthAccessToken" WHERE ${ofUser}`).bind(identity),
-		db.prepare(`DELETE FROM "oauthRefreshToken" WHERE ${ofUser}`).bind(identity),
-		db.prepare(`DELETE FROM "oauthConsent" WHERE ${ofUser}`).bind(identity),
-		db.prepare(`DELETE FROM "session" WHERE ${ofUser}`).bind(identity),
-	]);
-	return (results[0]?.meta?.changes ?? 0) > 0;
-}
-
 export type PairingCode = { code: string; expiresAt: string };
 
 /**

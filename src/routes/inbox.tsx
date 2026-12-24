@@ -44,6 +44,7 @@ import {
 	useMailboxes,
 	useMailboxSocket,
 } from "#/lib/use-mail";
+import { useIsMember } from "#/lib/use-me";
 import { useReadState } from "#/lib/use-read-state";
 import {
 	formatCount,
@@ -157,6 +158,7 @@ function InboxScreen({
 	setDrawerOpen: (open: boolean) => void;
 	navigate: Navigate;
 }) {
+	const member = useIsMember();
 	const mailboxesRes = useMailboxes();
 	const mailboxes = mailboxesRes.data;
 	const colorOf = useMailboxColors(mailboxes);
@@ -511,6 +513,7 @@ function InboxScreen({
 	const listFolded = layout.listFolded && Boolean(openId);
 
 	const ctx: InboxContextValue = {
+		member,
 		mailboxes,
 		mailboxById,
 		colorOf,
@@ -612,6 +615,7 @@ function InboxScreen({
 		colorOf,
 		unreadOf,
 		totalUnread,
+		member,
 		pendingApprovals: approvals.data.length,
 	};
 
@@ -628,7 +632,12 @@ function InboxScreen({
 			/>
 		);
 	} else if (mailboxes.length === 0) {
-		body = (
+		body = member ? (
+			<EmptyState
+				title="No mailboxes yet"
+				hint="An admin has not given you access to any mailbox. Ask one, then reload this page."
+			/>
+		) : (
 			<EmptyState
 				icon={<Globe />}
 				title="Add your first domain"
@@ -778,6 +787,7 @@ function InboxScreen({
 							approvals: scopedApprovals.length,
 						}}
 						agent={agent}
+						member={member}
 						onCompose={() => openCompose()}
 						onSelectFolder={selectFolder}
 						onOpenDrawer={() => setDrawerOpen(true)}

@@ -5,6 +5,9 @@ import { formatDayTime, formatFullDate } from "#/lib/dates";
 import { type Draft, parseAddressList } from "#/lib/mail";
 import { stripQuotedText } from "#/lib/quoted-text";
 
+export const AGENT_DRAFT_LOCKED =
+	"An agent wrote this draft. Only an admin can send, change or discard it.";
+
 /**
  * A draft of this conversation, inline at the bottom of the thread (Gmail): who
  * it is to, the start of what you wrote, and when you last touched it. Opening it
@@ -13,10 +16,13 @@ import { stripQuotedText } from "#/lib/quoted-text";
  */
 export function ThreadDraftRow({
 	draft,
+	locked = false,
 	onOpen,
 	onDiscard,
 }: {
 	draft: Draft;
+	/** An agent's draft, seen by a member: only an admin sends or changes it. */
+	locked?: boolean;
 	onOpen: () => void;
 	onDiscard: () => void;
 }) {
@@ -34,6 +40,8 @@ export function ThreadDraftRow({
 			<button
 				type="button"
 				onClick={onOpen}
+				disabled={locked}
+				title={locked ? AGENT_DRAFT_LOCKED : undefined}
 				className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-control text-left outline-none focus-visible:ring-2 focus-visible:ring-text-muted"
 			>
 				<span className="flex min-w-0 items-center gap-1.5">
@@ -67,9 +75,11 @@ export function ThreadDraftRow({
 					{preview || <span className="italic text-text-muted">(empty)</span>}
 				</span>
 			</button>
-			<IconButton title="Discard draft" size="sm" onClick={onDiscard}>
-				<Trash2 />
-			</IconButton>
+			{locked ? null : (
+				<IconButton title="Discard draft" size="sm" onClick={onDiscard}>
+					<Trash2 />
+				</IconButton>
+			)}
 		</div>
 	);
 }

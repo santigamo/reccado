@@ -1,10 +1,10 @@
-import { assertMailboxAccess, type AuthContext } from "../../api/auth";
+import { assertOwner, type AuthContext } from "../../api/auth";
 import { getMailboxForOwner } from "../../db/d1";
 import { AdminError } from "./errors";
 
-export function assertAdminAccess(env: Env, actor: AuthContext, mailboxId: string): void {
+export function assertAdminAccess(env: Env, actor: AuthContext, _mailboxId: string): void {
 	try {
-		assertMailboxAccess(actor, mailboxId, env);
+		assertOwner(actor, env);
 	} catch (error) {
 		if (error instanceof Response && error.status === 403)
 			throw new AdminError("Forbidden", "forbidden", 403, false);

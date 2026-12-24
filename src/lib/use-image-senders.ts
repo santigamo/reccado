@@ -24,6 +24,9 @@ function load(): void {
 	if (loading) return;
 	loading = fetch("/api/image-senders")
 		.then(async (res) => {
+			// The list is the admins' and says who writes to every mailbox: a member
+			// has none, and is not asked again by every message they open.
+			if (res.status === 403) return;
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			const data = (await res.json()) as { patterns: string[] };
 			publish(new Set([...patterns, ...data.patterns]));

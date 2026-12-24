@@ -25,6 +25,11 @@ import {
 import { AdminError } from "./errors";
 
 export async function listAliases(env: Env, actor: AuthContext) {
+	if (actor.mailboxIds) {
+		const allowed = new Set(actor.mailboxIds);
+		const rows = await listAliasRows(env.INDEX_DB);
+		return { aliases: rows.filter((row) => allowed.has(row.mailbox_id)) };
+	}
 	assertAdminAccess(env, actor, "");
 	return { aliases: await listAliasRows(env.INDEX_DB) };
 }

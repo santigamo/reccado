@@ -50,6 +50,7 @@ export function MailboxColumn({
 	colorOf,
 	unreadOf,
 	totalUnread,
+	member,
 	pendingApprovals,
 	onNavigate,
 	onCollapse,
@@ -60,6 +61,8 @@ export function MailboxColumn({
 	colorOf: (id: string) => MailboxColor;
 	unreadOf: (id: string) => number;
 	totalUnread: number;
+	/** Adding a mailbox or a domain is for admins. */
+	member: boolean;
 	pendingApprovals: number;
 	/** Called after a selection (closes the drawer on narrow screens). */
 	onNavigate?: () => void;
@@ -158,16 +161,18 @@ export function MailboxColumn({
 					</div>
 				))}
 
-				<Link
-					to="/settings/domains"
-					search={{ add: "mailbox" }}
-					className={cn(rowBase, "mt-0.5 text-text-muted hover:bg-hover hover:text-text")}
-				>
-					<span className="flex w-4 shrink-0 justify-center">
-						<Plus aria-hidden="true" className="size-3.5" />
-					</span>
-					<span className="truncate">Add mailbox or domain</span>
-				</Link>
+				{member ? null : (
+					<Link
+						to="/settings/domains"
+						search={{ add: "mailbox" }}
+						className={cn(rowBase, "mt-0.5 text-text-muted hover:bg-hover hover:text-text")}
+					>
+						<span className="flex w-4 shrink-0 justify-center">
+							<Plus aria-hidden="true" className="size-3.5" />
+						</span>
+						<span className="truncate">Add mailbox or domain</span>
+					</Link>
+				)}
 			</div>
 
 			{pendingApprovals > 0 ? (

@@ -1,4 +1,4 @@
-import { requireAuth } from "./api/auth";
+import { assertMailboxAccess, requireAuth } from "./api/auth";
 import { createApiApp } from "./api/hono";
 import type { InboundEmailQueueMessage } from "./cloudflare/types";
 import { deriveDevTestMailboxId } from "./db/seed-dev";
@@ -149,6 +149,7 @@ api.get("/api/debug/phase0/test-mailbox-id", async (c) => {
 
 api.get("/api/mailboxes/:mailboxId/ws", async (c) => {
 	const mailboxId = c.req.param("mailboxId");
+	assertMailboxAccess(c.get("auth")!, mailboxId, c.env);
 	const upgrade = c.req.header("Upgrade");
 	if (upgrade?.toLowerCase() !== "websocket") {
 		return c.text("Expected WebSocket upgrade", 426);

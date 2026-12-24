@@ -11,11 +11,15 @@ package.
 
 ### Added
 
-- **Settings → Users.** Add another person by email and they can sign in at `/login` with an emailed
-  code; remove them and their sessions and connected agents end at once. There are no roles: a user
-  reads and sends from every mailbox, changes settings and manages users. API keys, templates,
-  suppressions and MCP access of a mailbox stay with the user who owns it (`mailboxes.owner_email`).
-  Web session only (`/api/users`), never over MCP. No migration needed.
+- **Settings → Users: who can sign in, and which mailboxes they open.** Add another person by email
+  and they sign in at `/login` with an emailed code. An **admin** opens every mailbox and changes
+  settings. Anyone else reads and sends only from the mailboxes and domains you pick (a domain
+  covers mailboxes created later), with no settings, API keys, approvals, spam blocks or MCP.
+  Changing or removing access applies to the next request and closes live connections. A mailbox
+  where another user's sign-in codes arrive stays closed even if it was given. API keys, templates,
+  suppressions and MCP access of a mailbox stay with the admin who owns it
+  (`mailboxes.owner_email`). Web session only (`/api/users`), never over MCP. Needs
+  `migrations/d1/0036_members.sql` applied before deploying.
 
 - **"Always show images" is remembered by the server, per domain.** It used to be kept in one
   browser and per exact address, so senders that change address on every mail asked again each

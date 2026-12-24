@@ -60,6 +60,12 @@ async function ensurePrimaryAlias(db: D1Database, mailboxId: string, primaryAddr
 }
 
 export async function listMailboxes(env: Env, actor: AuthContext) {
+	if (actor.mailboxIds) {
+		const allowed = new Set(actor.mailboxIds);
+		const rows = (await listRows(env.INDEX_DB)).filter((row) => allowed.has(row.mailbox_id));
+		// Whose mailbox it is on the control plane is not a member's business.
+		return { mailboxes: rows.map((row) => ({ ...row, owner_email: null })) };
+	}
 	assertAdminAccess(env, actor, "");
 	return { mailboxes: await listRows(env.INDEX_DB) };
 }

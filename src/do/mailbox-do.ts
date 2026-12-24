@@ -23,6 +23,7 @@ import {
 } from "../lib/outbound-attachments";
 import { stripQuotedText } from "../lib/quoted-text";
 import { bodyHtmlR2Key } from "../lib/r2-keys";
+import { ACCESS_CHANGED_CLOSE_CODE } from "../lib/realtime-codes";
 import { wrapOutgoingHtml } from "../lib/rich-text";
 import {
 	resolveDeliveredAlias,
@@ -1949,6 +1950,13 @@ export class MailboxDurableObject extends DurableObject<Env> {
 		const url = new URL(request.url);
 		if (url.pathname === "/ws" && request.headers.get("Upgrade") === "websocket") {
 			return this.handleWebSocketUpgrade(request);
+		}
+		// Somebody's access changed (api/user-routes.ts): every live connection
+		// starts over, and is authorized again when it does.
+		if (url.pathname === "/ws/disconnect" && request.method === "POST") {
+			const sockets = this.ctx.getWebSockets();
+			for (const ws of sockets) ws.close(ACCESS_CHANGED_CLOSE_CODE, "access_changed");
+			return Response.json({ closed: sockets.length });
 		}
 		if (url.pathname === "/ingest" && request.method === "POST") {
 			let json: unknown;

@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AppShell, ToolbarDivider } from "#/components/shell/AppShell";
+import { EmptyState } from "#/components/ui/Feedback";
 import { NavTabContent, navTabClassName } from "#/components/ui/NavTab";
+import { useIsMember } from "#/lib/use-me";
 
 export type SettingsTab =
 	"domains" | "keys" | "agent-access" | "suppressions" | "users" | "account";
@@ -50,6 +52,9 @@ export function SettingsShell({
 	contentClassName?: string;
 }) {
 	const current = SETTINGS_TABS.find((t) => t.key === active) ?? SETTINGS_TABS[0]!;
+	const member = useIsMember();
+	const tabs = member ? SETTINGS_TABS.filter((t) => t.key === "account") : SETTINGS_TABS;
+	const closed = member && active !== "account";
 	return (
 		<AppShell
 			title="Settings"
@@ -67,7 +72,7 @@ export function SettingsShell({
 							<span>Inbox</span>
 						</Link>
 						<ToolbarDivider />
-						{SETTINGS_TABS.map((tab) => (
+						{tabs.map((tab) => (
 							<Link
 								key={tab.key}
 								to={tab.to}
@@ -78,11 +83,20 @@ export function SettingsShell({
 							</Link>
 						))}
 					</div>
-					{action ? <div className="flex shrink-0 items-center">{action}</div> : null}
+					{action && !closed ? <div className="flex shrink-0 items-center">{action}</div> : null}
 				</>
 			}
 		>
-			{children}
+			{closed ? (
+				<div className="flex min-w-0 flex-1 flex-col">
+					<EmptyState
+						title="Only admins can open this"
+						hint="Ask an admin if you need something changed here."
+					/>
+				</div>
+			) : (
+				children
+			)}
 		</AppShell>
 	);
 }

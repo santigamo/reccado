@@ -330,9 +330,16 @@ offers to create a WAF rate-limiting rule for `/api/auth/*` when a zone-scoped
 missing token).
 
 **To let someone else in**, add their email under **Settings → Users** and send them the `/login`
-link; they sign in with an emailed code and can set a password afterwards. There are no roles: every
-user can read and send from every mailbox, change settings and manage users. Removing a user signs
-them out everywhere and disconnects their agents; API keys they created keep working until revoked.
+link; they sign in with an emailed code and can set a password afterwards. Choose what they get:
+
+- **Some mailboxes**: they read and send from the mailboxes and domains you pick, and nothing else. A
+  domain covers every mailbox on it, including ones you create later. They cannot open settings,
+  approve or send what an agent wrote, block senders, or connect an MCP client.
+- **Admin**: every mailbox, all settings, and other users.
+
+A mailbox that receives another user's sign-in codes stays closed to them even if you pick it (the
+Users page says so): a code is all it takes to sign in as that person. Removing a user signs them
+out everywhere; API keys an admin created keep working until revoked.
 
 If you cannot sign in because mail sending is not configured yet (or the registry is empty), mint a
 pairing code and spend it at `/login` — the same emergency ladder the Telegram bridge uses:

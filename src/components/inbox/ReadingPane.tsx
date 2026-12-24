@@ -268,6 +268,7 @@ export function ThreadView({ mailboxId, threadId }: { mailboxId: string; threadI
 		markThreadsRead,
 		askDeleteForever,
 		ownAddresses,
+		member,
 		layout,
 	} = inbox;
 	const wide = layout.mailboxesFolded && layout.listFolded;
@@ -432,7 +433,7 @@ export function ThreadView({ mailboxId, threadId }: { mailboxId: string; threadI
 		else if (key === "#" && state !== "trash") act("trash");
 		// Every message is in the Trash: # is "Delete forever", and it asks first.
 		else if (key === "#") askDeleteForever([{ mailboxId, threadId }]);
-		else if (key === "!" && spamSender && !inSpam) setSpamTarget(spamSender);
+		else if (key === "!" && spamSender && !inSpam && !member) setSpamTarget(spamSender);
 		else if (key === "U") markUnread();
 		else if (key === "r" && threadApprovals.length === 0) reply();
 		else if (key === "a" && threadApprovals.length === 0) reply("reply_all");
@@ -550,7 +551,8 @@ export function ThreadView({ mailboxId, threadId }: { mailboxId: string; threadI
 							<Trash2 />
 						</IconButton>
 					)}
-					{inSpam ? (
+					{/* A block covers every mailbox, so it is an admin's to make. */}
+					{member ? null : inSpam ? (
 						<Button variant="secondary" size="sm" onClick={() => void notSpam()}>
 							Not spam
 						</Button>
@@ -687,6 +689,7 @@ export function ThreadView({ mailboxId, threadId }: { mailboxId: string; threadI
 					<ThreadDraftRow
 						key={draft.id}
 						draft={draft}
+						locked={member && draft.origin === "mcp"}
 						onOpen={() => openCompose({ from: mailboxId, draftId: draft.id })}
 						onDiscard={async () => {
 							try {

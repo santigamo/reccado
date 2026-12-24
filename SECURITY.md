@@ -19,12 +19,20 @@ configuration the app has to take on faith.
   registry vouches for: `owner_identities` in D1 unioned with the `OWNER_BOOTSTRAP_EMAILS` secret,
   which remains the master key into the registry. With an empty registry and no bootstrap, `/api/*`
   and `/mcp` fail closed (`503`).
-- **Users are owners.** `Settings → Users` (`/api/users`) writes and deletes `owner_identities` email
-  rows. It needs a web session re-read from D1 and a matching `Origin`, records
-  `owner.user_added` / `owner.user_removed` ops events, and is not reachable over MCP. There are no
-  roles, so any user can add or remove others, except themselves and addresses named by
-  `OWNER_BOOTSTRAP_EMAILS`. A user whose sign-in address is a mailbox on this instance receives
-  their codes where every other user can read them.
+- **Admins and members.** An admin is an owner email (`owner_identities`). A member (`members`,
+  `member_access`) may use the mail routes of the mailboxes and domains they were given and nothing
+  else. Members live in their own tables so that every owner check, `/mcp` included, denies them
+  without knowing about them. On top of that, `/api/*` lets a member through only on the allowlist
+  in `src/api/member-access.ts`, and each mail route checks the mailbox again.
+- **Sign-in codes and shared mailboxes.** An emailed code opens a session by itself, so a member never
+  opens a mailbox where another user's code would arrive (resolved through the same aliases and
+  rules as inbound mail), even when it was given to them. Reccado cannot see forwarding set up
+  elsewhere: if an admin's outside address forwards into a mailbox here, do not give that mailbox to
+  a member. Admins can read every mailbox, including each other's codes.
+- **Managing users.** `/api/users` needs an admin's web session re-read from D1 and a matching
+  `Origin`, records `owner.user_added` / `owner.user_changed` / `owner.user_removed` ops events, and
+  is not reachable over MCP. Nobody changes themselves or an address named by
+  `OWNER_BOOTSTRAP_EMAILS`. A change applies to the next request and closes live connections.
 - **Session cookie cache** — session verification uses Better Auth's short-lived signed cookie
   cache (5 minutes) so a request does not cost a D1 read. The **confirm-send path deliberately
   bypasses the cache** and verifies the session against D1, so a revoked session takes effect
