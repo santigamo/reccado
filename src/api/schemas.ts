@@ -395,3 +395,9 @@ export const telegramRebindSchema = z
 		dryRun: z.boolean().optional(),
 	})
 	.strict();
+
+/** POST /api/users. The address is stored lowercased, which is how the registry is compared. */
+export const addUserSchema = z.object({
+	email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+	name: z.string().trim().max(80).optional(),
+});

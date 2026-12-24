@@ -19,6 +19,12 @@ configuration the app has to take on faith.
   registry vouches for: `owner_identities` in D1 unioned with the `OWNER_BOOTSTRAP_EMAILS` secret,
   which remains the master key into the registry. With an empty registry and no bootstrap, `/api/*`
   and `/mcp` fail closed (`503`).
+- **Users are owners.** `Settings → Users` (`/api/users`) writes and deletes `owner_identities` email
+  rows. It needs a web session re-read from D1 and a matching `Origin`, records
+  `owner.user_added` / `owner.user_removed` ops events, and is not reachable over MCP. There are no
+  roles, so any user can add or remove others, except themselves and addresses named by
+  `OWNER_BOOTSTRAP_EMAILS`. A user whose sign-in address is a mailbox on this instance receives
+  their codes where every other user can read them.
 - **Session cookie cache** — session verification uses Better Auth's short-lived signed cookie
   cache (5 minutes) so a request does not cost a D1 read. The **confirm-send path deliberately
   bypasses the cache** and verifies the session against D1, so a revoked session takes effect

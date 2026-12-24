@@ -314,7 +314,7 @@ export function AccountSettings(): ReactElement {
 										{email ?? "…"}
 									</h1>
 									<p className="m-0 text-label text-text-muted">
-										Owner. The only person who can send, approve and change settings.
+										Owner. Can send, approve and change settings, like everyone listed under Users.
 									</p>
 								</div>
 								<Button

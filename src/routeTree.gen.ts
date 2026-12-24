@@ -26,6 +26,7 @@ import { Route as SettingsAgentAccessRouteImport } from './routes/settings/agent
 import { Route as SettingsDomainsRouteImport } from './routes/settings/domains'
 import { Route as SettingsKeysRouteImport } from './routes/settings/keys'
 import { Route as SettingsSuppressionsRouteImport } from './routes/settings/suppressions'
+import { Route as SettingsUsersRouteImport } from './routes/settings/users'
 import { Route as InboxMailboxIdThreadIdRouteImport } from './routes/inbox/$mailboxId.$threadId'
 import { Route as MailboxesMailboxIdIndexRouteImport } from './routes/mailboxes/$mailboxId/index'
 import { Route as MailboxesMailboxIdThreadIdRouteImport } from './routes/mailboxes/$mailboxId/$threadId'
@@ -117,6 +118,11 @@ const SettingsSuppressionsRoute = SettingsSuppressionsRouteImport.update({
   path: '/settings/suppressions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsUsersRoute = SettingsUsersRouteImport.update({
+  id: '/settings/users',
+  path: '/settings/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InboxMailboxIdThreadIdRoute = InboxMailboxIdThreadIdRouteImport.update({
   id: '/$mailboxId/$threadId',
   path: '/$mailboxId/$threadId',
@@ -160,6 +166,7 @@ export interface FileRoutesByFullPath {
   '/settings/domains': typeof SettingsDomainsRoute
   '/settings/keys': typeof SettingsKeysRoute
   '/settings/suppressions': typeof SettingsSuppressionsRoute
+  '/settings/users': typeof SettingsUsersRoute
   '/inbox/': typeof InboxIndexRoute
   '/mailboxes/': typeof MailboxesIndexRoute
   '/settings/': typeof SettingsIndexRoute
@@ -182,6 +189,7 @@ export interface FileRoutesByTo {
   '/settings/domains': typeof SettingsDomainsRoute
   '/settings/keys': typeof SettingsKeysRoute
   '/settings/suppressions': typeof SettingsSuppressionsRoute
+  '/settings/users': typeof SettingsUsersRoute
   '/inbox': typeof InboxIndexRoute
   '/mailboxes': typeof MailboxesIndexRoute
   '/settings': typeof SettingsIndexRoute
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/settings/domains': typeof SettingsDomainsRoute
   '/settings/keys': typeof SettingsKeysRoute
   '/settings/suppressions': typeof SettingsSuppressionsRoute
+  '/settings/users': typeof SettingsUsersRoute
   '/inbox/': typeof InboxIndexRoute
   '/mailboxes/': typeof MailboxesIndexRoute
   '/settings/': typeof SettingsIndexRoute
@@ -233,6 +242,7 @@ export interface FileRouteTypes {
     | '/settings/domains'
     | '/settings/keys'
     | '/settings/suppressions'
+    | '/settings/users'
     | '/inbox/'
     | '/mailboxes/'
     | '/settings/'
@@ -255,6 +265,7 @@ export interface FileRouteTypes {
     | '/settings/domains'
     | '/settings/keys'
     | '/settings/suppressions'
+    | '/settings/users'
     | '/inbox'
     | '/mailboxes'
     | '/settings'
@@ -279,6 +290,7 @@ export interface FileRouteTypes {
     | '/settings/domains'
     | '/settings/keys'
     | '/settings/suppressions'
+    | '/settings/users'
     | '/inbox/'
     | '/mailboxes/'
     | '/settings/'
@@ -304,6 +316,7 @@ export interface RootRouteChildren {
   SettingsDomainsRoute: typeof SettingsDomainsRoute
   SettingsKeysRoute: typeof SettingsKeysRoute
   SettingsSuppressionsRoute: typeof SettingsSuppressionsRoute
+  SettingsUsersRoute: typeof SettingsUsersRoute
   MailboxesIndexRoute: typeof MailboxesIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
 }
@@ -429,6 +442,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsSuppressionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/users': {
+      id: '/settings/users'
+      path: '/settings/users'
+      fullPath: '/settings/users'
+      preLoaderRoute: typeof SettingsUsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/inbox/$mailboxId/$threadId': {
       id: '/inbox/$mailboxId/$threadId'
       path: '/$mailboxId/$threadId'
@@ -511,6 +531,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsDomainsRoute: SettingsDomainsRoute,
   SettingsKeysRoute: SettingsKeysRoute,
   SettingsSuppressionsRoute: SettingsSuppressionsRoute,
+  SettingsUsersRoute: SettingsUsersRoute,
   MailboxesIndexRoute: MailboxesIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
 }

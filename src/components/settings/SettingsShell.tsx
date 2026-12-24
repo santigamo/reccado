@@ -3,13 +3,15 @@ import type { ReactNode } from "react";
 import { AppShell, ToolbarDivider } from "#/components/shell/AppShell";
 import { NavTabContent, navTabClassName } from "#/components/ui/NavTab";
 
-export type SettingsTab = "domains" | "keys" | "agent-access" | "suppressions" | "account";
+export type SettingsTab =
+	"domains" | "keys" | "agent-access" | "suppressions" | "users" | "account";
 
 export const SETTINGS_TABS = [
 	{ key: "domains", label: "Domains & mailboxes", to: "/settings/domains" },
 	{ key: "keys", label: "API keys", to: "/settings/keys" },
 	{ key: "agent-access", label: "Agent access", to: "/settings/agent-access" },
 	{ key: "suppressions", label: "Suppressions", to: "/settings/suppressions" },
+	{ key: "users", label: "Users", to: "/settings/users" },
 	{ key: "account", label: "Account", to: "/settings/account" },
 ] as const satisfies ReadonlyArray<{ key: SettingsTab; label: string; to: string }>;
 

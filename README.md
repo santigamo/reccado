@@ -329,6 +329,11 @@ offers to create a WAF rate-limiting rule for `/api/auth/*` when a zone-scoped
 `CLOUDFLARE_API_TOKEN` is present (otherwise it prints the dashboard steps — it never fails on a
 missing token).
 
+**To let someone else in**, add their email under **Settings → Users** and send them the `/login`
+link; they sign in with an emailed code and can set a password afterwards. There are no roles: every
+user can read and send from every mailbox, change settings and manage users. Removing a user signs
+them out everywhere and disconnects their agents; API keys they created keep working until revoked.
+
 If you cannot sign in because mail sending is not configured yet (or the registry is empty), mint a
 pairing code and spend it at `/login` — the same emergency ladder the Telegram bridge uses:
 
